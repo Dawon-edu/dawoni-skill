@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["python-hwpx", "pymupdf"]
+# dependencies = ["python-hwpx>=7.0.3,<8", "pymupdf"]   # HWP→HWPX에 hwpx.hwp5.package를 쓴다 — 큰 판이 바뀌면 시험 후 올린다
 # ///
 """시험지·해설지(HWP·HWPX·DOCX·PDF)를 읽어 글(text.md) + 그림(images/) + meta.json으로 낸다. AI 없음.
 
@@ -262,10 +262,21 @@ class Hwpx:
                 break
         if not ref or ref not in self.bin:
             self.out.unresolved.add(str(ref))
-            return self.out.lost("그림")
+            return self.out.lost("그림") + self.caption(el)
         n = self.bin[ref]
         fn = save_image(self.out, ref, self.z.read(n), Path(n).suffix)
-        return f"[그림: {fn}]"
+        return f"[그림: {fn}]" + self.caption(el)
+
+    def caption(self, el) -> str:
+        """그림·도형의 캡션(`[그림 1]` 같은 것 — 문제가 그림을 이 이름으로 부른다)."""
+        for sub in el:
+            if ln(sub) == "caption":
+                for sl in sub:
+                    if ln(sl) == "subList":
+                        t = " ".join(self.sublist_text(sl).split())
+                        if t:
+                            return f" (캡션: {t})"
+        return ""
 
     def shape(self, el) -> str:
         """글상자·도형. 안의 글·그림·수식은 읽고, 그림뿐인 도형은 자리만."""
@@ -279,6 +290,7 @@ class Hwpx:
                 found.append(self.pic(sub) if ln(sub) == "pic" else self.equation(sub))
             elif ln(sub) in ("rect", "container", "ellipse", "line", "polygon", "arc", "curve", "connectLine"):
                 found.append(self.shape(sub))
+        found.append(self.caption(el).strip())
         text = " ".join(x for x in found if x.strip())
         if text.strip():
             return text

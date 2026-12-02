@@ -92,10 +92,15 @@ def check_rubric(work, exam, errors, warnings):
         if cid not in cells:
             errors.append(f"rubric.json: 칸 '{cid}'의 기준이 없습니다.")
     for cid, r in cells.items():
-        r = r or {}
+        if not isinstance(r, dict):
+            errors.append(f"rubric.json: 칸 '{cid}'의 내용이 {{…}} 모양이 아닙니다.")
+            continue
         crit = r.get("criteria")
         if not isinstance(crit, list) or not crit:
             errors.append(f"rubric.json: 칸 '{cid}'에 기준(criteria)이 없습니다.")
+            continue
+        if not all(isinstance(k, dict) for k in crit):
+            errors.append(f"rubric.json: 칸 '{cid}'의 기준(criteria)은 {{…}}의 목록이어야 합니다.")
             continue
         seen, tot = set(), 0
         for k in crit:
@@ -132,11 +137,18 @@ def check_rubric(work, exam, errors, warnings):
         if r.get("source") == "AI 풀이" and not r.get("confirmed"):
             warnings.append(f"rubric.json: 칸 '{cid}'는 해설지가 없어 AI가 푼 것인데 강사 확인 전입니다.")
         for w in r.get("common_wrong") or []:
+            if not isinstance(w, dict):
+                continue
+            wp = num(w.get("points"))
+            if wp is not None and want is not None and not 0 <= wp <= want:
+                errors.append(f"rubric.json: 칸 '{cid}'의 흔한 오답 점수 {wp:g}가 0~{want:g} 밖입니다.")
             if len(str(w.get("reason") or "")) > MAX_REASON:
                 warnings.append(f"rubric.json: 칸 '{cid}'의 흔한 오답 문구가 {MAX_REASON}자보다 깁니다.")
     asked = rub.get("asked") or []
     unanswered = 0
     for q in asked:
+        if not isinstance(q, dict):
+            continue
         if q.get("cell") and exam and q["cell"] not in exam_cells and q["cell"] != "all":
             errors.append(f"rubric.json: 물음 '{q.get('id')}'의 칸 '{q['cell']}'이 exam.json에 없습니다.")
         if not str(q.get("answer") or "").strip():

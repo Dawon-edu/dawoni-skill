@@ -38,7 +38,8 @@ SECTION = f"""<hs:sec {NS}>
 {para("[부분점수 없음]")}
 </hp:subList></hp:endNote></hp:ctrl></hp:run></hp:p>
 <hp:p id="0" paraPrIDRef="2"><hp:run><hp:t>가짜 소문항</hp:t><hp:equation><hp:script>x over 2</hp:script></hp:equation></hp:run></hp:p>
-<hp:p id="0" paraPrIDRef="1"><hp:run><hp:t>둘째 문제</hp:t><hp:pic><hc:img binaryItemIDRef="image1"/></hp:pic></hp:run></hp:p>
+<hp:p id="0" paraPrIDRef="1"><hp:run><hp:t>둘째 문제</hp:t><hp:pic><hc:img binaryItemIDRef="image1"/>
+<hp:caption><hp:subList>{para("[그림 1]")}</hp:subList></hp:caption></hp:pic></hp:run></hp:p>
 <hp:p id="0" paraPrIDRef="0"><hp:run><hp:tbl><hp:tr><hp:tc><hp:subList>{para("칸A")}</hp:subList></hp:tc>
 <hp:tc><hp:subList>{para("칸B")}</hp:subList></hp:tc></hp:tr></hp:tbl></hp:run></hp:p>
 <hp:p id="0" paraPrIDRef="0"><hp:run><hp:pic><hc:img binaryItemIDRef="없는그림"/></hp:pic></hp:run></hp:p>
@@ -67,7 +68,7 @@ def test_hwpx(tmp_path):
     assert text.index("> [미주1]") < text.index("가. 가짜 소문항")        # 미주는 달린 문단이 끝난 뒤에
     assert "> [부분점수 없음]" in text
     assert "가. 가짜 소문항$x over 2$" in text                            # 둘째 수준 번호 + 수식
-    assert "2. 둘째 문제[그림: images/image1.png]" in text
+    assert "2. 둘째 문제[그림: images/image1.png] (캡션: [그림 1])" in text   # 문제가 그림을 캡션 이름으로 부른다
     assert "| 칸A | 칸B |" in text
     assert "[못 옮김: 그림]" in text
     assert (tmp_path / "o" / "images" / "image1.png").exists()

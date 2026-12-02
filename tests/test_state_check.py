@@ -67,11 +67,14 @@ def test_rubric_check_ok_and_errors(tmp_path):
     r["cells"]["3-(2)"]["criteria"][0]["desc"] = " "                    # 설명 없음
     r["cells"]["2-A"]["no_partial"] = True                              # 부분점수 없음인데 기준 둘
     r["asked"][0]["answer"] = ""                                        # 답 없는 물음
+    r["cells"]["3-(2)"]["common_wrong"] = [{"case": "x", "reason": "y", "points": 99}]   # 흔한 오답 점수가 배점 밖
+    r["cells"]["2-A2"] = "글"                                            # 칸 내용이 {…}가 아님 — 멈추지 않고 오류로
     write_json(p, r)
     errors, warnings, stats = check_mod.check(tmp_path)
     text = "\n".join(errors)
     for needle in ("모르는 칸 ID '9-9'", "칸 '2-B'의 기준이 없습니다", "기준 점수 합(2)이 배점(3)", "칸 '1-(2)'에 기준",
-                   "기준 'R1'가 두 번", "설명(desc)이 없습니다", "부분점수 없음인데 기준이 2개"):
+                   "기준 'R1'가 두 번", "설명(desc)이 없습니다", "부분점수 없음인데 기준이 2개",
+                   "흔한 오답 점수 99", "칸 '2-A2'의 내용이"):
         assert needle in text, needle
     assert "강사 답이 아직 없습니다" in "\n".join(warnings) and stats["rubric_unanswered"] == 1
     assert check_mod.main([str(tmp_path), "--rubric"]) == 1
