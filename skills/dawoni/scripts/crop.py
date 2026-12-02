@@ -81,7 +81,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     d = Path(a.pages_dir)
     lp = json.loads((d / "layout_pages.json").read_text(encoding="utf-8"))
-    page = next(p for p in lp["pages"] if p["page"] == a.page)
+    page = next((p for p in lp["pages"] if p["page"] == a.page), None)
+    if page is None:
+        raise SystemExit(f"{a.page}쪽이 layout_pages.json에 없음")
     img = imread(d / f"p{a.page:03d}.png")
     out = crop_cell(img, page, a.cell, a.pad, a.scale)
     imwrite(a.out, out)

@@ -25,14 +25,16 @@ PDF 위에 글씨를 쓸 때는 `scan_lib.img_to_pdf(쪽 항목, x, y)`로 원�
 ## 칸 ID (답안 쪽)
 
 문항 번호는 표에서 왼쪽 끝에서 시작하는 가로줄로, 소문항은 점수 칸을 가로지르는 줄로 센다.
-- 소문항(band) `3-1` = 3번 문항의 첫 줄. 점수 칸과 배점 칸이 하나 딸린다: `score:3-1`, `points:3-1`.
+- 소문항(band) `3-1` = 3번 문항의 첫 줄. **band는 점수 칸 한 줄**이다 — 답안지의 (1)·(2) 표시와 다를 수 있다
+  (이 시험의 3-(2)는 점수 칸 3줄 → band `3-2`·`3-3`·`3-4`). band와 문제의 소문항을 잇는 것은 AI·강사의 몫. 점수 칸과 배점 칸이 하나 딸린다: `score:3-1`, `points:3-1`.
 - 답안 칸 `3-1#2` = 그 소문항 안에서 답안 칸 줄로 나뉜 둘째 칸. 한 소문항이 칸 4개 + 점수 1칸이어도 된다.
   (이 시험: `1-1 1-2 2-1 2-2 3-1(칸 4) 3-2 3-3 3-4` — 점수 칸 8개, 엑셀 열 `1-(1) 1-(2) 2-A 2-B 3-(1) 3-(2)결과1~3`과 차례로 대응)
 
 ## 파일 모양
 
-`pages.json` (쪽 그림 폴더): `{source, dpi, pages:[{page, file, dpi, size:[W,H], pdf_size:[pt,pt], rot_cw, skew, flipped, orient: ok|unsure, kind_hint}]}`
-— `rot_cw`는 원본을 시계 방향으로 돌린 각도, `skew`는 이어서 바로잡은 기울기(도).
+`pages.json` (쪽 그림 폴더): `{source, dpi, pages:[{page, file, dpi, size:[W,H], pdf_size:[pt,pt], pdf_rotation, rot_cw, skew, flipped, orient: ok|unsure, kind_hint}]}`
+— `rot_cw`는 원본을 시계 방향으로 돌린 각도, `skew`는 이어서 바로잡은 기울기(도), `pdf_rotation`은 PDF 쪽의 /Rotate 값
+(`img_to_pdf`가 걷어 내므로 결과 좌표는 pymupdf로 그대로 그릴 수 있다).
 
 `layout_pages.json` (쪽 그림 폴더): `{source, pages:[{page, kind, …, resolved}]}`
 - answer: `table:{x:[세로줄 x…], y:[윗변, 머리 밑, 아랫변], rows}`, `bands:[{id, item, points_box, score_box, answers:[{id, box}]}]`

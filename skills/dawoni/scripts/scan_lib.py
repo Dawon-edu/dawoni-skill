@@ -87,7 +87,9 @@ def deskew(img, angle):
 def img_to_pdf(meta, x, y):
     """바로 세운 쪽 그림의 (x, y) 픽셀 → 원래 PDF 쪽의 (x, y) 포인트(왼쪽 위 기준, 1/72인치).
 
-    meta: pages.json의 쪽 항목 (dpi, rot_cw, skew, size[W,H] = 바로 세운 그림, pdf_size[w,h]).
+    meta: pages.json의 쪽 항목 (dpi, rot_cw, skew, size[W,H] = 바로 세운 그림, pdf_size[w,h], pdf_rotation).
+    돌려주는 좌표는 PDF 쪽의 회전(/Rotate)을 걷어 낸 좌표 — pymupdf의 insert_text·draw_*에 그대로 넣는 좌표다.
+    (pdf_size는 보이는 쪽 = page.rect. 원점이 0이 아닌 mediabox는 고려하지 않는다.)
     """
     W, H = meta["size"]
     # 1) 기울기 바로잡기의 역: warpAffine(angle)은 중심 기준 회전
@@ -110,7 +112,16 @@ def img_to_pdf(meta, x, y):
         ox, oy = W - ux, H - uy
     else:             # 270: 새(x,y) = (oy, w0 - ox), H = w0
         ox, oy = H - uy, ux
-    return ox / k, oy / k
+    vx, vy = ox / k, oy / k   # 보이는 쪽(page.rect) 기준 포인트
+    # 3) PDF의 /Rotate를 걷어 낸다 (pymupdf의 그리기 함수는 회전 전 좌표를 받는다)
+    prot = meta.get("pdf_rotation", 0) % 360
+    if prot == 90:
+        return vy, pw - vx
+    if prot == 180:
+        return pw - vx, ph - vy
+    if prot == 270:
+        return ph - vy, vx
+    return vx, vy
 
 
 # ---------- 줄 찾기 ----------

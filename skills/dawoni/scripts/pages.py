@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["opencv-python-headless", "numpy", "pymupdf"]
+# dependencies = ["opencv-python-headless", "numpy", "pymupdf>=1.24.3"]
 # ///
 """스캔 PDF → 바로 선 쪽 그림(PNG). AI 없음.
 
@@ -94,7 +94,8 @@ def main(argv=None):
             k = a.small / a.dpi
             imwrite(out / f"{name}_s.png", cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA))
         pages.append({"page": n, "file": f"{name}.png", "dpi": a.dpi, "size": [img.shape[1], img.shape[0]],
-                      "pdf_size": [round(page.rect.width, 2), round(page.rect.height, 2)], **info})
+                      "pdf_size": [round(page.rect.width, 2), round(page.rect.height, 2)],
+                      "pdf_rotation": page.rotation, **info})
     meta = {"source": Path(a.pdf).name, "n_pdf_pages": len(doc), "dpi": a.dpi, "pages": pages}
     (out / "pages.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     flips = sum(p["flipped"] for p in pages)

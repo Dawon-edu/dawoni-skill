@@ -20,7 +20,7 @@ from collections import Counter
 from pathlib import Path
 
 
-DEV_PX = 25   # 같은 구조인데 양식과 이만큼 넘게 어긋난 쪽은 양식으로 바꾼다 (200dpi 기준)
+DEV_FRAC = 0.014   # 같은 구조인데 양식과 표 너비의 이만큼(200dpi A4에서 약 25px) 넘게 어긋난 쪽은 양식으로 바꾼다
 
 
 def signature(page):
@@ -87,11 +87,13 @@ def max_dev(tpl, page):
 
 
 def build_cover_template(pages):
-    full = [p for p in pages if p.get("name_row") and len(p["score_rows"]) == 3 and "total_slot" in p
-            and not any(r.get("inferred") for r in p["score_rows"])]
-    if not full:
+    ok = [p for p in pages if p.get("name_row") and p["score_rows"] and "total_slot" in p
+          and not any(r.get("inferred") for r in p["score_rows"])]
+    if not ok:
         return None
-    t = {"score_rows": [{"item": i + 1, "box": [round(v) for v in med_box([p["score_rows"][i]["box"] for p in full])]} for i in range(3)],
+    n = Counter(len(p["score_rows"]) for p in ok).most_common(1)[0][0]   # 문항 수 = 가장 많은 표지의 점수 칸 수
+    full = [p for p in ok if len(p["score_rows"]) == n]
+    t = {"score_rows": [{"item": i + 1, "box": [round(v) for v in med_box([p["score_rows"][i]["box"] for p in full])]} for i in range(n)],
          "name_row": {k: [round(v) for v in med_box([p["name_row"][k] for p in full])] for k in ("name_box", "class_box", "school_box")},
          "total_slot": [round(v) for v in med_box([p["total_slot"] for p in full])], "n_pages": len(full), "of": len(pages)}
     return t
@@ -119,6 +121,10 @@ def apply_cover(tpl, page):
         else:
             rows.append({"item": t["item"], "box": sh(t["box"]), "from_template": True})
             filled.append(f"score:{t['item']}")
+    extra = [r for r in page["score_rows"] if r["item"] > len(tpl["score_rows"])]
+    if extra:
+        rows += extra
+        res["check"] = f"점수 칸이 양식({len(tpl['score_rows'])}칸)보다 많음({len(page['score_rows'])}칸)"
     res["score_rows"] = rows
     if not page.get("name_row"):
         res["name_row"] = {k: sh(v) for k, v in tpl["name_row"].items()}
@@ -154,7 +160,8 @@ def main(argv=None):
             if k == "answer":
                 if signature(p) == at["signature"]:
                     dev = max_dev(at, p)
-                    if dev > DEV_PX:   # 학생이 그린 줄 등에 속은 것 — 인쇄된 양식은 모두 같으니 양식으로 바꾼다
+                    fx0, _, fx1, _ = frame(p)
+                    if dev > DEV_FRAC * (fx1 - fx0):   # 학생이 그린 줄 등에 속은 것 — 인쇄된 양식은 모두 같으니 양식으로 바꾼다
                         r = apply_answer(at, p)
                         r["source"] = "template"
                         r["reason"] = f"찾은 칸이 양식과 {round(dev)}px 어긋나 양식으로 바꿈"
@@ -185,6 +192,8 @@ def main(argv=None):
                     rep["pages"][str(p["page"])] = "template: " + ",".join(filled)
                 else:
                     rep["found"] += 1
+                if r.get("check"):
+                    rep["pages"][str(p["page"])] = r["check"]
                 p["resolved"] = r
             else:
                 rep["unresolved"] += 1

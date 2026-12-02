@@ -108,6 +108,56 @@ def test_img_to_pdf_roundtrip(tmp_path):
         assert abs(px - rx * 72 / 100) < 2.5 and abs(py - ry * 72 / 100) < 2.5, (rot, px, py, rx * .72, ry * .72)
 
 
+@pytest.mark.parametrize("pdf_rot", [90, 180, 270])
+def test_img_to_pdf_with_pdf_rotate(tmp_path, pdf_rot):
+    # 스캔 PDF 쪽에 /Rotate 값이 있어도 img_to_pdf는 pymupdf로 그릴 좌표(회전 전)를 준다
+    sheet = fs.sheet()
+    cv2.circle(sheet, (700, 800), 14, (0, 0, 255), -1)
+    pdf = tmp_path / "rot.pdf"
+    make_pdf(pdf, [(sheet, 90)])
+    doc = pymupdf.open(str(pdf))
+    doc[0].set_rotation(pdf_rot)
+    doc.save(str(tmp_path / "rot2.pdf"))
+    page = pymupdf.open(str(tmp_path / "rot2.pdf"))[0]
+    img, info = pages.process_page(page, 100)
+    m = (img[:, :, 2] > 200) & (img[:, :, 0] < 80) & (img[:, :, 1] < 80)
+    ys, xs = np.nonzero(m)
+    meta = {"dpi": 100, "rot_cw": info["rot_cw"], "skew": info["skew"], "size": [img.shape[1], img.shape[0]],
+            "pdf_size": [page.rect.width, page.rect.height], "pdf_rotation": page.rotation}
+    px, py = img_to_pdf(meta, xs.mean(), ys.mean())
+    # 그 좌표에 pymupdf로 점을 찍고 다시 그려 보면 같은 자리에 나와야 한다
+    page.draw_circle((px, py), 3, color=(0, 0, 1), fill=(0, 0, 1))
+    raw = pages.render_page(page, 100)
+    blue = (raw[:, :, 0] > 200) & (raw[:, :, 2] < 80) & (raw[:, :, 1] < 80)
+    red = (raw[:, :, 2] > 200) & (raw[:, :, 0] < 80) & (raw[:, :, 1] < 80)
+    by, bx = np.nonzero(blue)
+    ry, rx = np.nonzero(red)
+    assert abs(bx.mean() - rx.mean()) < 3 and abs(by.mean() - ry.mean()) < 3
+
+
+def test_cover_template_item_count_not_fixed(tmp_path):
+    # 문항이 4개인 표지 — 양식의 점수 칸 수는 학생 표지에서 정한다 (3으로 박지 않는다)
+    def cover4():
+        img = fs.cover()
+        cv2.rectangle(img, (90, 940), (1160, 1310), (255, 255, 255), -1)   # 주의 사항 칸을 아래로 옮긴다
+        cv2.rectangle(img, (100, 1050), (1150, 1400), (40, 40, 40), 3)
+        y = 700 + 3 * 70
+        cv2.rectangle(img, (850, y), (950, y + 70), (40, 40, 40), 3)
+        cv2.rectangle(img, (950, y), (1150, y + 70), (40, 40, 40), 3)
+        return img
+    lp = _lp("c.pdf", [fs.sheet(), fs.sheet(), cover4(), cover4(), cover4()])
+    assert len(lp["pages"][2]["score_rows"]) == 4
+    del lp["pages"][4]["score_rows"][3]            # 한 표지는 마지막 칸을 못 찾은 것으로
+    p = tmp_path / "layout_pages.json"
+    p.write_text(json.dumps(lp), encoding="utf-8")
+    out = tmp_path / "layout.json"
+    template.main([str(p), "-o", str(out)])
+    lay = json.loads(out.read_text(encoding="utf-8"))
+    assert len(lay["cover"]["score_rows"]) == 4
+    r = json.loads(p.read_text(encoding="utf-8"))["pages"][4]["resolved"]
+    assert len(r["score_rows"]) == 4 and r["source"] == "template" and "score:4" in r["filled"]
+
+
 def test_students_split():
     pg = [{"page": i + 1, "kind": k} for i, k in enumerate(["cover", "answer", "cover", "answer", "answer", "cover"])]
     st = students.split(pg)
@@ -161,12 +211,13 @@ def test_crop(tmp_path):
 
 
 REAL = Path(__file__).resolve().parent.parent / "real_data" / "학생답안지"
+REAL_PDFS = sorted(REAL.glob("*.pdf")) if REAL.exists() else []
 
 
-@pytest.mark.skipif(not (REAL / "m1j.pdf").exists(), reason="real_data 없음")
+@pytest.mark.skipif(not REAL_PDFS, reason="real_data 없음")
 def test_real_scan_first_pages(tmp_path):
     out = tmp_path / "p"
-    pages.main([str(REAL / "m1j.pdf"), "-o", str(out), "--pages", "1-4", "--small", "0"])
+    pages.main([str(REAL_PDFS[0]), "-o", str(out), "--pages", "1-4", "--small", "0"])
     layout.main([str(out)])
     lp = json.loads((out / "layout_pages.json").read_text(encoding="utf-8"))
     assert [p["kind"] for p in lp["pages"]] == ["cover", "answer", "cover", "answer"]
