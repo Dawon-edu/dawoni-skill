@@ -1,0 +1,35 @@
+# 공개 저장소다 — 실제 학생 답안·이름·명단, 학원 시험지 원본은 절대 커밋하지 않는다.
+# 실제 자료는 아래 폴더에만 둔다.
+real_data/
+real-data/
+실제자료/
+private/
+작업폴더/
+work/
+
+# 실수로 저장소 맨 위에 놓인 자료 (예시는 skills/dawoni/examples/ 아래에 가명·가짜 답안만)
+/*.pdf
+/*.hwp
+/*.hwpx
+/*.docx
+/*.xlsx
+/*.csv
+/*.jpg
+/*.jpeg
+/*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# OS·편집기
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Claude Code 개인 설정
+.claude/settings.local.json

@@ -1,0 +1,14 @@
+{
+  "name": "dawoni-skill",
+  "owner": { "name": "다워니" },
+  "metadata": {
+    "description": "다워니 — 손글씨 서술형 채점 skill"
+  },
+  "plugins": [
+    {
+      "name": "dawoni",
+      "source": "./",
+      "description": "손글씨 서술형 답안지 채점: 루브릭 작성, 답안지 스캔 판독·채점, 빨간 글씨 채점 답안지 PDF, 엑셀 점수표."
+    }
+  ]
+}
