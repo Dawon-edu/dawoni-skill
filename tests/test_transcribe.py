@@ -255,3 +255,17 @@ def test_enhance_darkens_faint_strokes_keeps_paper_white():
     assert out[100, 100] < 200 and out[100, 300] < 200      # 옅은 획이 진해짐(그림자 쪽도)
     assert out[50, 100] >= 250 and out[50, 300] >= 250       # 바탕은 흰색(그림자 지움)
     assert out[150, 300] >= 245                              # 잔잡티가 글씨처럼 되지 않음
+
+
+def test_asks_close_when_no_longer_needed(tmp_path, monkeypatch):
+    """강사가 점수를 정하거나 이름이 확정돼 물음이 없어지면, 열린 물음은 자동으로 닫힌다(강사가 답한 것은 그대로)."""
+    from state_lib import dawoni_dir
+    (dawoni_dir(tmp_path)).mkdir(parents=True, exist_ok=True)
+    items = [{"no": 1, "kind": "cell", "class": "A", "key": "k1", "answer": None, "answered_by": None},
+             {"no": 2, "kind": "cell", "class": "A", "key": "k2", "answer": "3점", "answered_by": "강사"},
+             {"no": 3, "kind": "name", "class": "A", "key": "k3", "answer": None, "answered_by": None}]
+    write_json(dawoni_dir(tmp_path) / "ask.json", {"version": 1, "items": items})
+    monkeypatch.setattr(make_asks, "collect", lambda w, c=None: [])
+    new, open_, ask = make_asks.build(tmp_path)
+    assert new == 0 and open_ == 0
+    assert [(i["answer"], i["answered_by"]) for i in ask["items"]] == [("(이미 정해짐)", "자동"), ("3점", "강사"), ("(이미 정해짐)", "자동")]

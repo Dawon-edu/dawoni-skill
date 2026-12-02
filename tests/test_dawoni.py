@@ -303,3 +303,37 @@ def test_suggest_scans_nfd_file_name():
     import unicodedata
     f = unicodedata.normalize("NFD", "토요.pdf")      # 맥에서 읽은 파일 이름
     assert roster.suggest_scans([f], ["토요반", "1반"])[f]["class"] == "토요반"
+
+
+def test_make_fake_exam_tool_runs_through_prepare(tmp_path):
+    """tools/make_fake_exam.py (Windows 점검표가 쓰는 도구)가 만든 폴더가 한글·공백 경로에서 prepare까지 간다."""
+    import make_fake_exam
+    base = tmp_path / "강사 폴더"
+    assert make_fake_exam.main([str(base), "--students", "3"]) == 0
+    ex = base / "가짜 시험"
+    assert sorted(p.name for p in ex.iterdir()) == ["abc2b.pdf", "g1.pdf", "반 명단.xlsx", "시험지.pdf"]
+    me = str(__import__("pathlib").Path(classify.__file__).parent / "dawoni.py")
+    r = subprocess.run([UV, "run", "--quiet", me, "prepare", str(ex), "--organize"], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stdout + r.stderr
+    prep = json.loads((ex / "dawoni" / "prepare.json").read_text(encoding="utf-8"))
+    assert len(prep["classes"]) == 2 and all(c["students"] == 3 for c in prep["classes"])
+    assert "ABC2-B" in r.stdout
+
+
+def test_fake_fill_tool_runs_scripts_to_finish(tmp_path):
+    """tools/fake_fill.py (점검표 7-A — AI 없이 스크립트만): 가짜 시험 폴더가 finish까지 가서 PDF 2개·엑셀이 생긴다."""
+    import make_fake_exam
+    base = tmp_path / "강사 폴더"
+    make_fake_exam.main([str(base), "--students", "3"])
+    ex = base / "가짜 시험"
+    tool = str(__import__("pathlib").Path(make_fake_exam.__file__).parent / "fake_fill.py")
+    r = subprocess.run([UV, "run", "--quiet", tool, str(ex)], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(list((ex / "채점 답안지").glob("*.pdf"))) == 2 and (ex / "가짜 시험.xlsx").exists()
+    me = str(__import__("pathlib").Path(classify.__file__).parent / "dawoni.py")
+    r = subprocess.run([UV, "run", "--quiet", me, "read-check", str(ex), "--class", "가나 1반"], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0 and "가나 1반: 학생 3명(명단 3)" in r.stdout and "ABC2-B" not in r.stdout, r.stdout + r.stderr
+    rc = json.loads((ex / "dawoni" / "read_check.json").read_text(encoding="utf-8"))["classes"][0]
+    assert rc["names_confirmed"] == 3 and rc["read"] == 3
+    r = subprocess.run([UV, "run", "--quiet", me, "read-prep", str(ex), "--class", "없는 반"], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode != 0 and "그런 반이 없습니다" in r.stdout + r.stderr

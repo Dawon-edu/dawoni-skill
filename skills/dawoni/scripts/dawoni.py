@@ -10,8 +10,9 @@
               (`--organize`: 폴더 밖에 있는 파일을 `1_시험지/`·`2_답안지/`로 옮긴다 — 옮기기만, `--set 파일=분류`로 분류를 정해 줄 수 있다)
               반 이름은 명단의 것: 스캔 파일 이름을 단서로 반에 잇고(`roster.py --suggest-scans`), `--map "파일=반 이름"`으로 정한다.
               한 반에 스캔이 여럿이면 dawoni/scans/<반>.pdf로 이어 쓴다. 결과는 dawoni/classes.json
-  read-prep   (이름 결과가 있으면 학생 파일을 만들고) 판독할 학생의 그림과 묶음 목록. 판독이 끝난 학생은 건너뜀
-  grade-prep  판독문을 합치고, 채점할 학생을 묶음 글로 — 이미 채점한 학생은 건너뜀. 다시 채점할 칸이 있으면 따로 묶음
+  read-prep   (이름 결과가 있으면 학생 파일을 만들고) 판독할 학생의 그림과 묶음 목록. 판독이 끝난 학생은 건너뜀. `--class 반`이면 그 반만
+  read-check  판독을 합치고 반마다 정상인지(학생·이름 확정·못 읽은 칸·빈 칸·명단과 학생 수) — 첫 반 뒤 나머지를 돌리기 전에
+  grade-prep  판독문을 합치고, 채점할 학생을 묶음 글로 — 이미 채점한 학생은 건너뜀. 다시 채점할 칸이 있으면 따로 묶음. `--class 반`이면 그 반만
   finish      채점 합치기 → 단답 대조 → 검사 → 물음 → 확인할_것.pdf → 반별 채점 답안지 PDF → 엑셀 점수표 → 검토 필요 목록
   fix         강사가 고친 것: `--class 반 --teacher 번호,칸,점수,이유` · `--class 반 --rescore 번호,칸` · `--rescore-cell "칸;칸"`(규칙이 바뀐 칸 — 해당 학생 모두 표시)
 모든 명령은 다시 돌려도 안전하다(있는 결과는 건너뜀, `--force`로 다시 만든다). 결과는 마지막에 사람이 읽을 몇 줄과 dawoni/*.json.
@@ -89,6 +90,18 @@ def rel(p, base):
         return str(Path(p).relative_to(base))
     except ValueError:
         return str(p)
+
+
+def pick_classes(ctx, cls):
+    """--class(쉼표로 여럿)가 있으면 그 반만, 없으면 모든 반."""
+    allc = classes_of(ctx)
+    if not cls:
+        return allc
+    want = [x.strip() for x in cls.split(",") if x.strip()]
+    bad = [x for x in want if x not in allc]
+    if bad:
+        sys.exit(f"그런 반이 없습니다: {', '.join(bad)} (반: {', '.join(allc)})")
+    return want
 
 
 def classes_of(ctx):
@@ -334,7 +347,7 @@ def cmd_read_prep(a):
     lay_form = ctx.rj("prepare.json", {}).get("form_dir") or "dawoni/pages/양식"
     labels = f"{lay_form}/labels.json"
     batches, lines, need_names = [], [], []
-    for c in classes_of(ctx):
+    for c in pick_classes(ctx, a.cls):
         pd = f"dawoni/pages/{c}"
         sj = ctx.rj(f"pages/{c}/students.json")
         if not sj:
@@ -372,12 +385,76 @@ def cmd_read_prep(a):
     return 0
 
 
+# ───────────────────────── read-check ─────────────────────────
+
+# "정상"의 기준(4·6·7단계 실측 7개 반: 못 읽은 칸 = 글씨가 있는 칸의 1~9%, 빈 칸 = 모든 칸의 7~34%, 이름 미확정 반마다 0~1명,
+# 스캔 학생 수 = 명단 ± 몇 명(결시·다른 반 섞임)). 넘으면 나머지 반을 돌리기 전에 강사에게 까닭과 할 일을 말한다.
+UNREAD_WARN = 0.15     # 못 읽은 칸 / 글씨가 있는 칸
+BLANK_WARN = 0.50      # 빈 칸 / 모든 답안 칸
+NAME_OK_MIN = 0.80     # 이름이 확정된 학생 / 학생
+
+
+def read_check_class(ctx, c):
+    if (ctx.d / "transcripts" / c).exists():
+        ctx.sh("merge_transcripts.py", ".", "--class", c, "--pages-dir", f"dawoni/pages/{c}", check=False)
+    studs = students_of(ctx, c)
+    if not studs:
+        return None
+    n = len(studs)
+    done = sum(1 for s in studs if s.get("transcript"))
+    conf = sum(1 for s in studs if s.get("name_confirmed"))
+    written = unread = blank = 0
+    for s in studs:
+        for v in (s.get("transcript") or {}).values():
+            t = (v.get("text") or "").strip()
+            if not t:
+                blank += 1
+            else:
+                written += 1
+                unread += "[판독불가]" in t
+    roster = ctx.d / "roster" / f"{c}.csv"
+    rn = max(0, len(roster.read_text(encoding="utf-8-sig").strip().splitlines()) - 1) if roster.exists() else None
+    warn = []
+    if done < n:
+        warn.append(f"판독이 아직 {n - done}명 남음")
+    if written and unread / written > UNREAD_WARN:
+        warn.append(f"못 읽은 칸이 {unread / written:.0%} — 스캔이 옅을 수 있음(진하게 다시 스캔)")
+    if blank + written and blank / (blank + written) > BLANK_WARN:
+        warn.append(f"빈 칸이 {blank / (blank + written):.0%} — 칸이 어긋났거나 스캔이 옅을 수 있음(그림 한두 장을 열어 볼 것)")
+    if n and conf / n < NAME_OK_MIN:
+        warn.append(f"이름이 {n}명 중 {conf}명만 맞음 — 스캔 파일을 다른 반 명단에 이었을 수 있음")
+    if rn is not None and (n < rn * 0.7 or n > rn + 3):
+        warn.append(f"스캔 학생 {n}명 · 명단 {rn}명 — 차이가 큼(쪽이 빠졌거나 다른 반 파일일 수 있음)")
+    pi = ctx.rj("prepare.json", {}).get("form_issues", {})
+    scans = next((x.get("scans", []) for x in ctx.rj("classes.json", {}).get("classes", []) if isinstance(x, dict) and x.get("id") == c), [])
+    if any(k == c or k in scans or Path(k).stem == c for k in pi):
+        warn.append("양식과 모양이 다른 쪽이 있음(prepare.json의 form_issues)")
+    return {"class": c, "students": n, "read": done, "names_confirmed": conf, "roster": rn, "written": written, "unread": unread,
+            "blank": blank, "warn": warn}
+
+
+def cmd_read_check(a):
+    ctx = Ctx(a.folder, a.force)
+    out = []
+    for c in pick_classes(ctx, a.cls):
+        r = read_check_class(ctx, c)
+        if r is None:
+            print(f"{c}: 학생 파일이 없습니다(이름 읽기·read-prep이 먼저)")
+            continue
+        out.append(r)
+        print(f"{c}: 학생 {r['students']}명(명단 {r['roster'] if r['roster'] is not None else '없음'}) · 판독 {r['read']}명 · 이름 확정 {r['names_confirmed']}명 · "
+              f"못 읽은 칸 {r['unread']}/{r['written']}({r['unread'] / max(r['written'], 1):.0%}) · 빈 칸 {r['blank']}")
+        print("  " + ("정상" if not r["warn"] else "주의: " + " / ".join(r["warn"])))
+    ctx.wj("read_check.json", {"classes": out})
+    return 0
+
+
 # ───────────────────────── grade-prep ─────────────────────────
 
 def cmd_grade_prep(a):
     ctx = Ctx(a.folder, a.force)
     batches, lines = [], []
-    for c in classes_of(ctx):
+    for c in pick_classes(ctx, a.cls):
         if (ctx.d / "transcripts" / c).exists():
             ctx.sh("merge_transcripts.py", ".", "--class", c, "--pages-dir", f"dawoni/pages/{c}")
         studs = students_of(ctx, c)
@@ -580,6 +657,36 @@ def cmd_status(a):
 
 # ───────────────────────── fix ─────────────────────────
 
+def preview(ctx, full):
+    """다시 채점한 점수(grades/<반>/*.json 중 아직 합치지 않은 것)를 지금 점수와 대어 바뀔 것만 센다. 합치지 않는다."""
+    total, lines = 0, []
+    for cls in classes_of(ctx):
+        gdir = ctx.d / "grades" / cls
+        if not gdir.exists():
+            continue
+        studs = {s.get("no"): s for s in students_of(ctx, cls)}
+        files = {s.get("no"): ctx.d / "students" / cls / f"{s.get('no'):02d}.json" for s in studs.values()}
+        newest = {}
+        for g in sorted(gdir.glob("*.json"), key=lambda q: q.stat().st_mtime):
+            for it in json.loads(g.read_text(encoding="utf-8")).get("items", []):
+                newest[(it.get("student"), it.get("cell"))] = (it, g.stat().st_mtime)
+        moves = {}
+        for (no, cid), (it, mt) in newest.items():
+            s = studs.get(no)
+            c = ((s or {}).get("cells") or {}).get(cid) or {}
+            if not c.get("rescore") or mt <= files[no].stat().st_mtime or it.get("score") == c.get("score"):
+                continue
+            key = (cid, c.get("score"), it.get("score"))
+            moves.setdefault(key, []).append(s.get("name") or f"{no}번")
+            total += 1
+        for (cid, old, new), who in sorted(moves.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), str(kv[0][2]))):
+            lines.append(f"  {cls} {cid}: {old}점 → {new}점 {len(who)}명 ({', '.join(map(str, who[:6]))}{' …' if len(who) > 6 else ''})")
+    print(f"다시 채점으로 바뀔 점수 {total}칸 (아직 합치지 않음):")
+    print("\n".join(lines) if lines else "  없음")
+    print("강사에게 '이 기준이면 ○명이 ○점에서 ○점으로 바뀝니다 — 맞습니까?'로 보이고, 맞으면 finish. 아니면 규칙을 좁히고 그 묶음의 결과 파일을 지운 뒤 grade-prep부터")
+    return 0
+
+
 def cmd_fix(a):
     ctx = Ctx(a.folder)
     if (a.teacher or a.rescore) and not a.cls:
@@ -594,6 +701,10 @@ def cmd_fix(a):
             sys.exit(f"그런 칸이 없습니다: {p[1]} (칸 id는 dawoni/exam.json)")
         if not (ctx.d / "students" / a.cls / f"{int(p[0]):02d}.json").exists():
             sys.exit(f"{a.cls}에 {p[0]}번 학생 파일이 없습니다 (dawoni/students/{a.cls}/ — 학생 파일의 이름으로 번호를 찾으세요)")
+    if a.accept_rest:
+        for cls in ([a.cls] if a.cls else classes_of(ctx)):
+            _, out = ctx.sh("merge_grades.py", ".", "--class", cls, "--accept-rest")
+            print(out.splitlines()[-1] if out else f"{cls}: 확정")
     if a.teacher:
         _, out = ctx.sh("merge_grades.py", ".", "--class", a.cls, "--teacher", a.teacher)
         print(out.splitlines()[-1] if out else "고침")
@@ -601,8 +712,12 @@ def cmd_fix(a):
         _, out = ctx.sh("merge_grades.py", ".", "--class", a.cls, "--rescore", a.rescore)
         print(out.splitlines()[-1] if out else "표시")
     if a.rescore_cell:
-        # 규칙이 바뀐 칸: 만점이 아닌 학생(강사가 정한 칸은 빼고)의 그 칸만 다시 채점하도록 표시한다
-        n = 0
+        # 규칙이 바뀐 칸: 만점이 아닌 학생(강사가 정한 칸·빈 칸은 빼고)의 그 칸만 다시 채점하도록 표시한다
+        sys.path.insert(0, str(SC))
+        from grade_pack import answer_ids, classify, layout_answer_ids, student_views
+        lids = layout_answer_ids(ctx.exam)
+        cmap = {c["id"]: c for it in exam.get("items", []) for c in it.get("cells", [])}
+        n, studs, skipped = 0, set(), 0
         for cid in [x.strip() for x in a.rescore_cell.split(";") if x.strip()]:
           if cid not in full:
             sys.exit(f"그런 칸이 없습니다: {cid} (칸 id는 dawoni/exam.json)")
@@ -612,17 +727,24 @@ def cmd_fix(a):
                 c = (st.get("cells") or {}).get(cid)
                 if not c or c.get("by") == "강사" or c.get("score") is None or c["score"] >= full[cid]:
                     continue
+                if classify(ctx.exam, cls, st, cid, answer_ids(cmap[cid], lids), student_views(ctx.exam, cls, st)) == "blank":
+                    skipped += 1   # 빈 칸은 어떤 규칙에도 0점 — 다시 채점하지 않는다
+                    continue
                 c["rescore"] = True
                 p.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
                 n += 1
-        print(f"{a.rescore_cell}: 다시 채점할 학생 {n}명 표시 (만점이 아니고 강사가 정하지 않은 칸)")
+                studs.add((cls, st.get("no")))
+        print(f"{a.rescore_cell}: 다시 채점할 칸 {n}개(학생 {len(studs)}명) 표시 — 만점·강사가 정한 칸·빈 칸({skipped}개)은 뺌")
+        print("다시 채점한 뒤 finish 전에 `fix . --preview`로 바뀔 점수를 세어 강사에게 확인받는다")
+    if a.preview:
+        return preview(ctx, full)
     print("그 뒤: 다시 채점이 필요하면 grade-prep → 서브에이전트, 마지막에 finish")
     return 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "prepare", "read-prep", "grade-prep", "finish", "fix"])
+    ap.add_argument("command", choices=["status", "prepare", "read-prep", "read-check", "grade-prep", "finish", "fix"])
     ap.add_argument("folder", help="시험 폴더(<시험명>/ — 안에 1_시험지·2_답안지가 있다)")
     ap.add_argument("--force", action="store_true", help="있는 결과도 다시 만든다")
     ap.add_argument("--organize", action="store_true", help="prepare: 폴더 밖의 파일을 옮긴다")
@@ -631,11 +753,13 @@ def main(argv=None):
     ap.add_argument("--class", dest="cls")
     ap.add_argument("--teacher")
     ap.add_argument("--rescore")
+    ap.add_argument("--accept-rest", action="store_true", help="fix: 검토 필요로 남은 칸을 모두 지금 점수 그대로 확정(--class 없으면 모든 반)")
+    ap.add_argument("--preview", action="store_true", help="fix: 다시 채점한 점수를 합치기 전에 바뀔 것만 센다")
     ap.add_argument("--rescore-cell", help="fix: 규칙이 바뀐 칸 — 그 칸이 만점이 아닌 학생(강사가 정한 칸 제외)을 다시 채점하도록 표시")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    fn = {"status": cmd_status, "prepare": cmd_prepare, "read-prep": cmd_read_prep, "grade-prep": cmd_grade_prep, "finish": cmd_finish, "fix": cmd_fix}[a.command]
+    fn = {"status": cmd_status, "prepare": cmd_prepare, "read-prep": cmd_read_prep, "read-check": cmd_read_check, "grade-prep": cmd_grade_prep, "finish": cmd_finish, "fix": cmd_fix}[a.command]
     sys.exit(fn(a))
 
 

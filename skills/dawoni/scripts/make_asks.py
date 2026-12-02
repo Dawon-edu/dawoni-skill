@@ -96,9 +96,14 @@ def build(work, classes=None):
     ap = dawoni_dir(work) / "ask.json"
     ask = read_json(ap) if ap.exists() else {"version": 1, "items": []}
     have = {it.get("key") for it in ask["items"]}
+    found = collect(work, classes)
+    now = {it["key"] for it in found}
+    for it in ask["items"]:    # 강사가 점수를 정했거나 이름이 확정돼 더 물을 필요가 없어진 물음은 닫는다(강사가 따로 답한 것은 그대로)
+        if it.get("answer") in (None, "") and it["key"] not in now and (classes is None or it.get("class") in classes):
+            it["answer"], it["answered_by"] = "(이미 정해짐)", "자동"
     n = max([it["no"] for it in ask["items"]] + [0])
     new = 0
-    for it in collect(work, classes):
+    for it in found:
         if it["key"] in have:
             continue
         n += 1

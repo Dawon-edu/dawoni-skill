@@ -186,6 +186,17 @@ def teacher_set(work, cls, no, cid, score, reason, why=""):
     write_json(s["_file"], {k: v for k, v in s.items() if k != "_file"})
 
 
+def accept_rest(work, cls):
+    """검토 필요로 남은 칸을 모두 지금 점수 그대로 강사가 정한 것으로 한다(강사가 "남은 것은 다 그대로"라고 할 때). 바꾼 칸 수를 돌려준다."""
+    n = 0
+    for s in load_students(work, cls):
+        for cid, c in list((s.get("cells") or {}).items()):
+            if c.get("review") and c.get("by") != "강사" and c.get("score") is not None:
+                teacher_set(work, cls, s["no"], cid, c["score"], c.get("reason", ""), "그대로")
+                n += 1
+    return n
+
+
 def mark_rescore(work, cls, no, cid):
     """판독을 고친 칸: 다음 채점 때 다시 채점하도록 rescore를 단다(grade_pack --only-needed가 고른다). 강사 점수 칸도 다시 채점하려면 by를 AI로 되돌린다."""
     s = next(x for x in load_students(work, cls) if x["no"] == no)
@@ -204,7 +215,11 @@ def main(argv=None):
     ap.add_argument("--class", dest="cls", required=True)
     ap.add_argument("--teacher", help="번호,칸,점수,이유[,왜]")
     ap.add_argument("--rescore", help="번호,칸")
+    ap.add_argument("--accept-rest", action="store_true", help="검토 필요로 남은 칸을 모두 지금 점수 그대로 확정")
     a = ap.parse_args(argv)
+    if a.accept_rest:
+        print(f"{a.cls}: 검토 필요 {accept_rest(a.work, a.cls)}칸을 지금 점수 그대로 확정했습니다.")
+        return 0
     if a.teacher:
         p = [x.strip() for x in a.teacher.split(",", 4)]
         teacher_set(a.work, a.cls, int(p[0]), p[1], p[2], p[3] if len(p) > 3 else "", p[4] if len(p) > 4 else "")

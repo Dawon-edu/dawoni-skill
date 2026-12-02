@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>다워니 사용 안내</title>
+<style>
+:root{
+  --bg:#faf8f5; --card:#ffffff; --ink:#1f2328; --sub:#5b636b; --line:#e3ded6;
+  --accent:#b4432c; --accent-ink:#ffffff; --soft:#f3e7e2; --ok:#2f6b3f; --warn:#8a5a00; --warn-bg:#fbf1d9;
+  --code-bg:#f1eee8; --btn:#1f2328; --btn-ink:#ffffff;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16181b; --card:#1f2327; --ink:#ebe7e1; --sub:#a4acb3; --line:#33383d;
+    --accent:#e0795f; --accent-ink:#1a0d09; --soft:#2b2220; --ok:#7fc08f; --warn:#e5b95a; --warn-bg:#2d2616;
+    --code-bg:#14161a; --btn:#ebe7e1; --btn-ink:#16181b;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16181b; --card:#1f2327; --ink:#ebe7e1; --sub:#a4acb3; --line:#33383d;
+  --accent:#e0795f; --accent-ink:#1a0d09; --soft:#2b2220; --ok:#7fc08f; --warn:#e5b95a; --warn-bg:#2d2616;
+  --code-bg:#14161a; --btn:#ebe7e1; --btn-ink:#16181b;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:17px/1.75 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:break-word}
+.wrap{max-width:720px;margin:0 auto;padding:24px 16px 80px}
+header{padding:28px 0 8px}
+h1{font-size:30px;line-height:1.3;margin:0 0 8px}
+header p{margin:0;color:var(--sub)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 4px}
+nav a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:15px;background:var(--card)}
+nav a:focus-visible,nav a:hover{border-color:var(--accent)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 20px;margin:20px 0}
+h2{font-size:22px;margin:0 0 4px;line-height:1.4}
+h2 .n{display:inline-block;min-width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:16px;margin-right:8px}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:10px 0}
+ul,ol{padding-left:22px;margin:10px 0}
+li{margin:6px 0}
+.sub{color:var(--sub);font-size:15px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);margin-left:4px;vertical-align:1px;white-space:nowrap}
+.note{background:var(--soft);border-radius:10px;padding:12px 14px;margin:14px 0;font-size:16px}
+.warn{background:var(--warn-bg);color:var(--ink);border-left:4px solid var(--warn);border-radius:6px;padding:12px 14px;margin:14px 0;font-size:16px}
+.copybox{display:flex;gap:8px;align-items:stretch;margin:10px 0}
+.copybox code{flex:1;user-select:all;-webkit-user-select:all;min-width:0;display:block;background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:14px/1.5 ui-monospace,Consolas,"Malgun Gothic",monospace;overflow-wrap:anywhere;word-break:break-all}
+button.copy{flex:none;min-width:84px;border:0;border-radius:8px;background:var(--btn);color:var(--btn-ink);font:600 15px "Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;padding:0 14px;cursor:pointer}
+button.copy:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.copy.done{background:var(--ok);color:var(--card)}
+@media (max-width:480px){.copybox{flex-direction:column}button.copy{min-height:44px}}
+pre.tree{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0;font:14px/1.7 ui-monospace,Consolas,"Malgun Gothic",monospace;overflow-x:auto;white-space:pre}
+.tabs{display:flex;gap:0;margin:14px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:15px}
+.tabs span{flex:1;padding:10px 6px;text-align:center;background:var(--code-bg);color:var(--sub)}
+.tabs span.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.steps{list-style:none;padding:0;counter-reset:s}
+.steps>li{counter-increment:s;position:relative;padding:4px 0 14px 44px;margin:0;border-left:2px solid var(--line);margin-left:14px}
+.steps>li::before{content:counter(s);position:absolute;left:-15px;top:2px;width:28px;height:28px;border-radius:50%;background:var(--card);border:2px solid var(--accent);text-align:center;line-height:24px;font-weight:700;font-size:14px}
+.steps>li:last-child{border-left-color:transparent}
+.steps .t{display:block}
+.say{background:var(--code-bg);border-left:4px solid var(--accent);border-radius:6px;padding:8px 12px;margin:8px 0;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:10px 0}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--sub);font-weight:600}
+details{margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:2px 14px}
+summary{cursor:pointer;padding:10px 0;font-weight:600}
+footer{color:var(--sub);font-size:14px;text-align:center;margin-top:30px}
+.mark{display:inline-block;padding:0 6px;border-radius:4px;background:#fff3a3;color:#222;font-size:15px}
+@media (max-width:480px){body{font-size:16px}h1{font-size:26px}section{padding:18px 14px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>다워니 사용 안내</h1>
+  <p>손으로 쓴 서술형 답안지를 Claude가 채점해, 빨간 글씨 채점 답안지(PDF)와 엑셀 점수표를 만들어 줍니다. 처음 한 번만 준비하면 됩니다. <span class="tag">(확인 중)</span> 표시는 Windows에서 아직 확인하지 못한 곳입니다.</p>
+  <nav aria-label="바로 가기">
+    <a href="#s1">1 준비</a><a href="#s2">2 넣을 것</a><a href="#s3">3 채점</a><a href="#s4">4 말로 고치기</a>
+    <a href="#s5">5 결과물</a><a href="#s6">6 알아 둘 것</a><a href="#s7">7 업데이트·문제</a>
+  </nav>
+</header>
+
+<section id="s1">
+  <h2><span class="n">1</span>처음 한 번 — 준비</h2>
+
+  <h3>필요한 것</h3>
+  <ul>
+    <li><b>Claude 유료 요금제</b> (Pro·Max·Team 등). 무료 요금제로는 아래 Code 탭을 쓸 수 없습니다.</li>
+    <li><b>Claude 데스크톱 앱</b> (Windows 또는 맥). <a href="https://claude.com/download" rel="noopener">claude.com/download</a></li>
+    <li><b>Git for Windows</b> (Windows만). 다워니를 받아 오는 데 씁니다. <a href="https://git-scm.com/downloads/win" rel="noopener">git-scm.com/downloads/win</a>에서 받아 [Next]만 눌러 설치하세요. <span class="tag">(확인 중: 없을 때 어떻게 되는지)</span></li>
+  </ul>
+
+  <h3>Code 탭 누르기</h3>
+  <p>앱 위쪽에 탭이 나란히 있습니다. 평소 쓰던 <b>Chat</b> 옆의 <b>Code</b>를 누르세요.</p>
+  <div class="tabs" aria-hidden="true"><span>Chat</span><span>Cowork</span><span class="on">Code ◀ 여기</span></div>
+  <p>폴더를 고르라고 하면 <b>채점용 폴더</b> 하나를 만들어 고르세요(예: 문서 안에 "채점"). 시험마다 Claude가 그 안에 시험 폴더를 만듭니다. 세션 종류는 <b>Local(내 컴퓨터)</b>이어야 합니다.</p>
+  <p>Claude가 일하는 중에 "이 작업을 해도 될까요?"처럼 <b>허용</b>을 물으면 허용을 누르세요. 다워니는 고른 폴더 안에서만 파일을 만들고 옮깁니다. <span class="tag">(확인 중)</span></p>
+
+  <h3>다워니 설치 — 버튼을 눌러 복사하고, Code 탭 입력창에 붙여 넣고 Enter</h3>
+  <ol class="steps">
+    <li><b class="t">① 다워니가 있는 곳 알려 주기</b>
+      <div class="copybox"><code id="c1">/plugin marketplace add https://github.com/Dawon-edu/dawoni-skill.git</code><button class="copy" data-for="c1" type="button">복사</button></div>
+      <span class="sub">입력창에 붙여 넣고 Enter. <span class="tag">(확인 중)</span></span></li>
+    <li><b class="t">② 설치</b>
+      <div class="copybox"><code id="c2">/plugin install dawoni@dawoni-skill</code><button class="copy" data-for="c2" type="button">복사</button></div>
+      <span class="sub">범위를 물으면 <b>User(내 모든 작업)</b>를 고릅니다. <span class="tag">(확인 중)</span></span></li>
+    <li><b class="t">③ 자동 업데이트 켜기</b> (처음엔 꺼져 있어서 꼭 한 번 켜야 합니다)
+      <div class="copybox"><code id="c3">/plugin</code><button class="copy" data-for="c3" type="button">복사</button></div>
+      <span class="sub">붙여 넣고 Enter → <b>Marketplaces</b> → <b>dawoni-skill</b> → <b>auto-update</b>를 켭니다. <span class="tag">(확인 중)</span></span></li>
+    <li><b class="t">④ 앱을 껐다가 다시 켭니다.</b></li>
+  </ol>
+
+  <details>
+    <summary>① ②가 안 될 때: Claude에게 부탁하기</summary>
+    <p>아래 글을 Code 탭 입력창에 붙여 넣으면 Claude가 같은 일을 하려고 합니다. 묻는 것은 <b>허용</b>을 누르세요. <span class="tag">(확인 중)</span></p>
+    <div class="copybox"><code id="c4">다워니(dawoni) 플러그인을 쓸 준비를 해 줘. 마켓플레이스 https://github.com/Dawon-edu/dawoni-skill.git 을 등록하고, dawoni@dawoni-skill 을 User 범위로 설치하고, 이 마켓플레이스의 자동 업데이트를 켜 줘. 안 되는 것이 있으면 이유를 쉬운 말로 알려 줘.</code><button class="copy" data-for="c4" type="button">복사</button></div>
+  </details>
+
+  <h3 id="model">모델 고르기 — 채점을 시작하기 전에</h3>
+  <p>Code 탭 입력창의 <b>모델 선택</b>에서 고릅니다. 손글씨는 모델마다 읽는 솜씨가 다릅니다.</p>
+  <ul>
+    <li><b>Fable</b>(없으면 <b>Opus</b>)을 권합니다. 가장 잘 읽지만 사용량이 빨리 줍니다.</li>
+    <li><b>Sonnet</b>도 됩니다. 지금까지의 시험 채점은 Sonnet으로 했습니다.</li>
+    <li><b>Haiku</b>(가장 작은 모델)는 손글씨를 잘 못 읽습니다 — 쓰지 마세요.</li>
+  </ul>
+  <p class="sub">채점 중에 모델을 바꾸고 싶으면 새 대화에서 모델을 고른 뒤 같은 폴더에서 "이어서 해 줘"라고 하세요. 처음에 Claude가 지금 모델을 알려 줍니다.</p>
+
+  <div class="note"><b>채점 도구(uv)는 따로 깔지 않아도 됩니다.</b> 처음 채점할 때 Claude가 "채점에 필요한 도구를 설치하겠습니다"라고 묻습니다. <b>허용</b>을 누르면 알아서 설치합니다(몇 분 걸리고 인터넷이 필요합니다). <span class="tag">(확인 중)</span></div>
+  <p class="sub">이 안내 페이지의 버튼은 글을 복사하는 일만 합니다. 프로그램은 위 순서대로 Claude가 깝니다.</p>
+</section>
+
+<section id="s2">
+  <h2><span class="n">2</span>폴더에 넣을 것</h2>
+  <p>시험 하나에 폴더 하나입니다. 아래 네 가지를 넣어 주세요.</p>
+  <table>
+    <tr><th>무엇</th><th>설명</th></tr>
+    <tr><td><b>시험지</b></td><td>해설이 미주로 붙은 한글 파일(hwp·hwpx) 하나면 됩니다. 해설지가 따로 있으면 그것도 넣으세요. PDF·워드도 됩니다.</td></tr>
+    <tr><td><b>빈 답안지</b></td><td><b>꼭 넣어 주세요.</b> 아무것도 안 쓴 답안지입니다. 답을 쓰는 칸을 정확히 찾는 데 씁니다. 없으면 학생 답안지로 대신 만들지만 덜 정확합니다.</td></tr>
+    <tr><td><b>반별 답안지 스캔</b></td><td>PDF. <b>반마다 파일 하나</b>(여러 개로 나눠도 됩니다). <b>진하게 스캔</b>해 주세요 — 옅으면 글씨를 못 읽습니다. 파일 이름에 반 이름이 들어 있으면 좋습니다.</td></tr>
+    <tr><td><b>반 명단</b></td><td>엑셀 하나(반마다 시트, 또는 '반' 열)를 <b>답안지와 같은 곳</b>에. 번호와 이름이 있으면 됩니다. CSV나 명단 사진도 됩니다. 손글씨 이름은 명단이 있어야 잘 맞습니다. 전화번호는 쓰지 않고 버립니다.</td></tr>
+  </table>
+  <p>한 폴더에 한꺼번에 넣고 시작해도 됩니다. Claude가 파일을 알아보고 아래처럼 정리해 줍니다(옮기기만 하고 지우지 않습니다).</p>
+<pre class="tree">시험 이름/
+  1_시험지/        시험지, 빈 답안지
+  2_답안지/        반별 스캔 PDF, 반 명단
+  채점 답안지/     반별 빨간 글씨 PDF   ← Claude가 만듭니다
+  시험 이름.xlsx   엑셀 점수표         ← Claude가 만듭니다
+  확인할_것.pdf    물어볼 것이 있을 때만
+  dawoni/          Claude가 쓰는 파일 (열어 볼 필요 없음)</pre>
+</section>
+
+<section id="s3">
+  <h2><span class="n">3</span>채점하기 — 무엇이 일어나나</h2>
+  <p>Code 탭에서 채점용 폴더를 고르고 이렇게 말하세요. 이어서 할 때도 같은 폴더를 고릅니다.</p>
+  <div class="say">채점해 줘</div>
+  <ol class="steps">
+    <li><b class="t">시험 이름 정하기</b>Claude가 이름을 묻고 그 이름으로 폴더를 만듭니다. 파일을 넣어 달라고 하면 넣으세요. <span class="sub">(1분)</span></li>
+    <li><b class="t">정리와 확인</b>파일을 옮기고 "시험지 1개, 반 ○개·학생 ○○명"이라고 알려 줍니다. 스캔 파일이 어느 반인지 <b>표로 한 번</b> 보여 줍니다 — 틀린 것만 고쳐 주세요. <span class="sub">(몇 분)</span></li>
+    <li><b class="t">루브릭(채점 기준) 만들기</b>해설지를 따라 문항별 부분 점수 기준을 만듭니다. 해설지만으로 정할 수 없는 것(점수 단계 사이, 기호 틀림 처리 등)을 <b>번호 붙여</b> 물어봅니다. 추천이 붙어 있으니 "1번 추천대로, 2번은 …"처럼 답하세요. 마지막에 기준표 한 장을 보여 줍니다. <span class="sub">(5~10분, 강사가 할 일: 답하기)</span></li>
+    <li><b class="t">판독</b>반이 여럿이면 <b>먼저 읽을 반 하나</b>를 묻습니다 — 답을 가장 잘 쓰는 반을 고르세요. 그 반을 읽고 "학생 ○명, 못 읽은 칸 ○%"처럼 알려 준 뒤, 괜찮으면 <b>나머지 반을 한꺼번에</b> 읽습니다(토큰은 더 들지만 시간이 줄어듭니다). 반 하나에 몇 분~십여 분. 명단과 안 맞는 이름만 물어볼 수 있습니다. <span class="sub">(기다리기)</span></li>
+    <li><b class="t">채점</b>먼저 읽은 반부터 점수를 매깁니다. 그 반이 끝나면 <b>채점 본보기</b>(갈리기 쉬운 답과 준 점수)를 보여 주고 "더 엄격하게/후하게"를 묻습니다. 답하면 그 기준을 <b>같은 종류의 답 모두</b>에 적용해 다시 채점하고, "이 기준이면 ○명이 ○점에서 ○점으로 바뀝니다 — 맞습니까?"라고 확인합니다. 한 학생만 봐주려면 "이 학생만"이라고 말하세요. <span class="sub">(반 하나에 10분 안팎, 답하기)</span></li>
+    <li><b class="t">초안 확인</b>결과가 폴더에 생깁니다. 점수 뒤 <span class="mark">?</span> 가 붙은 곳은 <b>확인이 필요한 곳</b>입니다(글씨를 못 읽었거나, 점수가 애매했거나, 형식만 틀린 경우). 이 초안은 학생에게 주면 안 됩니다. <span class="sub">(훑어보기)</span></li>
+    <li><b class="t">최종본</b>확인할 곳에 답하거나 "남은 것은 다 그대로 해 줘"라고 하면 <span class="mark">?</span> 가 없는 최종 PDF·엑셀이 됩니다.</li>
+  </ol>
+  <div class="note"><b>중간에 창을 닫아도 됩니다.</b> 다음에 같은 폴더에서 "이어서 해 줘"라고 하면 어디까지 했는지 보고 남은 것만 합니다.</div>
+</section>
+
+<section id="s4">
+  <h2><span class="n">4</span>말로 고치기</h2>
+  <p>명령어는 필요 없습니다. 고치고 싶은 것을 말로 하면 됩니다. 이런 식으로요 (이름은 지어낸 것입니다).</p>
+  <table>
+    <tr><th>하고 싶은 것</th><th>이렇게 말하세요</th></tr>
+    <tr><td>한 칸 점수 고치기</td><td><div class="say">1반 김하나 3번 (1) 4점으로 해 줘</div></td></tr>
+    <tr><td>기준을 바꿔 여러 학생에게</td><td><div class="say">2번은 작도만 해도 만점으로 해 줘</div></td></tr>
+    <tr><td>이름 알려 주기</td><td><div class="say">확인할 것 3번은 이둘 학생이야</div></td></tr>
+    <tr><td>못 읽은 글씨 알려 주기</td><td><div class="say">확인할 것 5번은 2mg이야</div></td></tr>
+    <tr><td>확인할 것 한꺼번에 답하기</td><td><div class="say">1번은 그대로, 2번은 3점, 3번은 박셋</div></td></tr>
+    <tr><td>남은 확인 끝내기</td><td><div class="say">남은 것은 다 그대로 해 줘</div></td></tr>
+    <tr><td>기준표 다시 보기</td><td><div class="say">루브릭 다시 보여 줘</div></td></tr>
+    <tr><td>고친 뒤 다시 만들기</td><td><div class="say">다시 채점해서 파일 새로 만들어 줘</div></td></tr>
+  </table>
+  <p class="sub">내가 직접 정한 점수는 다시 채점해도 바뀌지 않습니다.</p>
+</section>
+
+<section id="s5">
+  <h2><span class="n">5</span>결과물</h2>
+  <ul>
+    <li><b>채점 답안지 PDF</b> (<code>채점 답안지/</code> 안, 반마다 하나) — 학생 답안 위에 빨간 글씨로 총점, 문항·칸 점수, 짧은 감점 이유("부호 틀림" 같은 말)가 적힙니다. 확인이 필요한 점수에는 <span class="mark">?</span> 가 붙습니다.</li>
+    <li><b>엑셀 점수표</b> (<code>시험 이름.xlsx</code>) — 전체 요약 시트, 반마다 시트(칸별 점수·문항 계·총점·석차·비고), 채점 근거 시트. 합계·평균·석차는 엑셀 수식이라 점수를 바꾸면 따라 바뀝니다. 확인이 필요한 칸은 <b>노랑</b>으로 칠해집니다.</li>
+    <li><b>확인할 것</b> (<code>확인할_것.pdf</code>) — 물어볼 것이 있을 때만. 번호 붙은 확대 그림과 Claude가 읽은 글이 있습니다. "3번은 2mg, 5번은 박셋"처럼 한 번에 답하세요.</li>
+  </ul>
+</section>
+
+<section id="s6">
+  <h2><span class="n">6</span>알아 둘 것</h2>
+  <ul>
+    <li><b>모델</b>: 좋은 모델(Fable·Opus)일수록 손글씨를 잘 읽고, 사용량도 빨리 줍니다. 가장 작은 모델(Haiku)로는 채점하지 마세요(<a href="#model">1 준비</a>).</li>
+    <li><b>AI 채점은 초안입니다.</b> 마지막 결정은 강사가 합니다. <span class="mark">?</span> 가 붙은 곳은 꼭 보세요.</li>
+    <li><b>이름</b>은 반 명단이 있어야 잘 맞습니다. 그래도 헷갈리는 이름은 물어봅니다.</li>
+    <li><b>옅은 스캔</b>은 못 읽습니다. 반의 학생 절반 넘게 글씨를 못 읽으면 "스캔이 옅은 것 같습니다"라고 알려 줍니다 — 진하게 다시 스캔하세요.</li>
+    <li><b>그래프·작도 문항</b>은 아직 실제 답안으로 확인해 보지 못했습니다. 이런 문항은 <span class="mark">?</span> 표시를 꼭 살펴보세요.</li>
+    <li><b>학생 자료</b>는 내 PC와 Claude로만 갑니다. 다워니 저장소(GitHub)에는 아무것도 올라가지 않습니다. 시험지·답안·점수를 인터넷에 올리거나 다른 사람에게 보내지 마세요.</li>
+    <li><b>사용량</b>:
+      반 하나(학생 20여 명, 서술 문항 3개)를 처음부터 끝까지 하면 AI가 쓰는 양(토큰)이 대략 <b>90만</b> 안팎이고 기다리는 시간은 <b>10분 안팎</b>이었습니다
+      (두 반을 함께 돌린 실측: 합계 약 180만 토큰). 그중 글씨 읽기와 채점이 대부분이고, 기준 만들기·정리·고치기는 적습니다.
+      첫 반 뒤 나머지 반을 한꺼번에 읽고 채점하면 시간은 줄지만 사용량이 한꺼번에 듭니다. 요금제마다 한도가 다르니 처음에는 <b>두세 반</b>으로 해 보세요. 한도가 차서 멈추면, 한도가 풀린 뒤 같은 폴더에서 "이어서 해 줘"라고 하세요 — 끝난 것은 다시 하지 않습니다.
+    </li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="n">7</span>업데이트와 문제 해결</h2>
+  <h3>업데이트</h3>
+  <p>자동 업데이트를 켜 두면 새 판을 받아 두었다가 <b>다음에 앱을 켤 때</b> 적용합니다. 새 판이 나온 날 바로 쓰려면 아래를 붙여 넣고 앱을 한 번 껐다 켜세요. <span class="tag">(확인 중)</span></p>
+  <div class="copybox"><code id="c5">/plugin marketplace update dawoni-skill</code><button class="copy" data-for="c5" type="button">복사</button></div>
+  <h3>안 될 때</h3>
+  <table>
+    <tr><th>이런 때</th><th>이렇게 해 보세요</th></tr>
+    <tr><td>"채점해 줘"라고 해도 다워니가 안 나온다</td><td>Code 탭의 <b>새 세션</b>인지, 세션이 <b>Local</b>인지 보세요. 안 되면 입력창에 <code>/dawoni:dawoni</code>를 쳐서 직접 부릅니다. 설치(1번)가 됐는지 <code>/plugin</code>으로 보세요.</td></tr>
+    <tr><td>"git을 찾을 수 없다"는 말이 나온다</td><td>Git for Windows를 설치하고 앱을 껐다 켠 뒤 1번 ①부터 다시 합니다.</td></tr>
+    <tr><td>도구(uv)를 설치하지 못했다고 한다</td><td>회사·학원 PC는 보안이 막을 수 있습니다. 관리자에게 "uv 설치 허용"을 부탁하거나 집·개인 PC에서 하세요.</td></tr>
+    <tr><td>글씨를 거의 못 읽는다</td><td>스캔을 더 진하게(흑백 고대비) 다시 하세요.</td></tr>
+    <tr><td>중간에 멈췄다</td><td>같은 폴더에서 "이어서 해 줘"라고 하세요.</td></tr>
+    <tr><td>그 밖의 오류</td><td>Claude가 낸 글을 그대로 복사해 알려 주세요.</td></tr>
+  </table>
+</section>
+
+<footer>이 안내의 예시 이름과 반은 지어낸 것입니다.</footer>
+</div>
+
+<script>
+(function(){
+  function fallbackCopy(text){
+    var ta=document.createElement('textarea');
+    ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    var ok=false;try{ok=document.execCommand('copy');}catch(e){}
+    document.body.removeChild(ta);return ok;
+  }
+  document.querySelectorAll('button.copy').forEach(function(b){
+    var label=b.textContent;
+    b.addEventListener('click',function(){
+      var text=document.getElementById(b.getAttribute('data-for')).textContent.trim();
+      function done(ok){
+        b.textContent=ok?'복사됨 ✓':'직접 선택';b.classList.toggle('done',ok);
+        if(!ok){var r=document.createRange();r.selectNodeContents(document.getElementById(b.getAttribute('data-for')));var s=getSelection();s.removeAllRanges();s.addRange(r);}
+        setTimeout(function(){b.textContent=label;b.classList.remove('done');},1800);
+      }
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){done(true);},function(){done(fallbackCopy(text));});
+      }else{done(fallbackCopy(text));}
+    });
+  });
+})();
+</script>
+</body>
+</html>

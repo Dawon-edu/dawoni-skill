@@ -42,6 +42,11 @@ skills/dawoni/SKILL.md            전체 흐름 (짧게). 호출 이름 /dawoni:
 skills/dawoni/references/         단계별 규칙 — 그 단계에서만 읽는다
 skills/dawoni/scripts/            결정적인 일만 (Python, uv로 실행)
 skills/dawoni/assets/             (지금은 비어 있음 — 글꼴은 넣지 않고 PC에 깔린 것을 쓴다)
+tools/make_fake_exam.py           가짜 시험 폴더 만들기 (Windows 점검표가 씀). skill 밖 — 강사에게 가지 않아도 되는 개발 도구
+tools/fake_fill.py                가짜 시험 폴더를 AI 없이 finish까지 (가짜 루브릭·판독·채점 — 점검표 7-A)
+tools/fakesheet.py                가짜 답안지·표지 그리기 (테스트와 위 도구가 같이 씀)
+docs/안내/index.html              강사용 안내 (파일 하나) — 계획 세션이 아티팩트로 올린다
+docs/Windows_실측.md              Windows PC에서 따라 할 점검표
 ```
 
 - 플러그인·skill 이름은 소문자+하이픈.
@@ -185,21 +190,23 @@ AI가 칸과 소문항을 잇는다. 애매하면 강사에게 묻는다.
 ## 예시 자료 (`real_data/`, git 제외)
 
 같은 시험(물리 3문항 30점) 12개 반의 답안지 스캔, 채팅의 Fable이 채점한 첫 결과, 강사들이 보정한 최종본
-(채점 답안지 PDF + 성적 엑셀). **최종본이 기준**이다. 시험지·해설지는 옛 저장소 `real_data/docs/`에 있다.
+(채점 답안지 PDF + 성적 엑셀). **최종본이 기준**이다. 채팅의 첫 결과는 Fable(생각 수준 medium)이 쪽 그림을 직접 보고 낸 것이다(2026-12-03 사용자 확인). 시험지·해설지는 옛 저장소 `real_data/docs/`에 있다.
 반 명단과 빈 답안지는 없어서 최종본에서 만든다(1단계). PC를 옮기면 `real_data/`는 손으로 복사한다.
 
 ## 아직 정해지지 않은 것
 
 - 엑셀 점수표 양식은 정해졌다 — 최종본 성적 엑셀 모양(docs/개발_계획.md "정해진 것").
 - 이름 숨기기(GitHub 조직으로 옮길지), 아티팩트 설치 버튼 — docs/개발_계획.md "물을 것 · 알아볼 것".
-- 작업 폴더의 파일 모양(위 초안), `확인할_것`을 PDF로 할지 HTML로 할지.
-- 스크립트를 강사 PC에서 돌리는 방법(uv를 어떻게 깔게 할지), 식을 PDF에 그리는 방법(지금은 유니코드 글자까지).
+- 식을 PDF에 그리는 방법(지금은 유니코드 글자까지).
+- 채점 사례집(강사가 고친 것을 다음 시험에 쓰기) — 나중에. 만들지 않았다.
 - 글꼴은 저장소에 넣지 않는다(2026-12-02 사용자): Windows 맑은 고딕 → 맥 산돌고딕 Neo → 리눅스 한글 글꼴 → PDF
   라이브러리 내장 글꼴 순서로 PC에 깔린 것을 쓴다. Windows에서는 실측 전.
-- Windows Code 탭에서의 설치·자동 업데이트 실측.
+- Windows Code 탭에서의 설치·자동 업데이트·uv 설치·한글 경로 실측 — [docs/Windows_실측.md](docs/Windows_실측.md) 점검표를 사용자가 따라 한다(맥에서는 불가).
+- 강사용 안내(`docs/안내/index.html`)를 아티팩트로 올리는 일(계획 세션).
 
 ## 개발할 때
 
+- 테스트: `uv run pytest`(가짜 자료만). 가짜 시험 폴더: `uv run tools/make_fake_exam.py <폴더>`, 스크립트만 끝까지: `uv run tools/fake_fill.py <폴더>/가짜 시험`.
 - 플러그인 검사: `claude plugin validate .`
 - 이 맥에서 설치해 보기: `claude plugin marketplace add ~/Dev/Dawoni-skill` →
   `claude plugin install dawoni@dawoni-skill`. 고친 뒤에는 `claude plugin marketplace update dawoni-skill`.

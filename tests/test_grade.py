@@ -1,6 +1,8 @@
 """5단계: 채점 묶음(grade_pack) · 점수 합치기(merge_grades) · 강사 점수 구분. 가짜 상태 파일만(그림 없음)."""
 import json
 
+import pytest
+
 import check as check_mod
 import grade_pack
 import merge_grades
@@ -177,3 +179,41 @@ def test_teacher_keep_score_keeps_reason_and_check_only_class(tmp_path):
     write_json(w / "dawoni" / "students" / "나반" / "01.json", {"class": "나반", "no": 1, "name": "x", "status": "read", "cells": {}})
     assert any("채점 전" in e for e in check_mod.check(w)[0])
     assert not any("채점 전" in e for e in check_mod.check(w, only=[CLS])[0])
+
+
+def test_accept_rest_confirms_review_cells(tmp_path):
+    w = _work(tmp_path)
+    write_json(w / "dawoni" / "grades" / CLS / "x.json", {"items": [
+        {"student": 1, "cell": "1-(1)", "score": 1, "reason": "값 틀림", "review": True, "review_reason": "후하게 줌: 핵심만 있음"},
+        {"student": 1, "cell": "1-(2)", "score": 4}]})
+    merge_grades.merge(w, CLS)
+    assert merge_grades.accept_rest(w, CLS) == 1
+    c = read_json(w / "dawoni" / "students" / CLS / "01.json")["cells"]
+    assert c["1-(1)"]["by"] == "강사" and c["1-(1)"]["score"] == 1 and not c["1-(1)"]["review"] and c["1-(1)"]["reason"] == "값 틀림"
+    assert merge_grades.accept_rest(w, CLS) == 0
+
+
+def test_rescore_cell_skips_blank_and_preview_counts(tmp_path, capsys):
+    import os
+    import dawoni
+    w = _work(tmp_path)
+    g = w / "dawoni" / "grades" / CLS
+    write_json(g / "b01.json", {"items": [{"student": 1, "cell": "1-(1)", "score": 0, "reason": "값 틀림"},
+                                          {"student": 1, "cell": "1-(2)", "score": 2, "reason": "값 틀림"},
+                                          {"student": 3, "cell": "1-(1)", "score": 0, "reason": "값 틀림"},
+                                          {"student": 3, "cell": "1-(2)", "score": 1, "reason": "값 틀림"}]})
+    merge_grades.merge(w, CLS)
+    with pytest.raises(SystemExit):
+        dawoni.main(["fix", str(w), "--rescore-cell", "1-(1);1-(2)"])
+    out = capsys.readouterr().out
+    assert "칸 4개(학생 2명)" in out and "빈 칸(2개)" in out          # 2번 학생(빈 칸)은 다시 채점하지 않는다
+    assert not read_json(w / "dawoni" / "students" / CLS / "02.json")["cells"]["1-(1)"].get("rescore")
+    write_json(g / "r1.json", {"items": [{"student": 1, "cell": "1-(2)", "score": 4}, {"student": 3, "cell": "1-(2)", "score": 1},
+                                         {"student": 3, "cell": "1-(1)", "score": 3}]})
+    st = (g / "r1.json").stat()
+    os.utime(g / "r1.json", (st.st_atime, st.st_mtime + 5))
+    with pytest.raises(SystemExit):
+        dawoni.main(["fix", str(w), "--preview"])
+    out = capsys.readouterr().out
+    assert "바뀔 점수 2칸" in out and "1-(2): 2점 → 4점 1명 (학생1)" in out and "1-(1): 0점 → 3점 1명 (학생3)" in out
+    assert read_json(w / "dawoni" / "students" / CLS / "01.json")["cells"]["1-(2)"]["score"] == 2   # 합치지 않는다
