@@ -13,7 +13,11 @@
     classes.json              반 목록과 순서 (= 엑셀 시트 순서)
     students/<반>/<번호:02d>.json   학생 한 명
     pages/<스캔 이름>/        1단계: 쪽 그림 + pages.json + layout_pages.json (scripts/README.md)
-    layout.json              1단계: 시험 양식
+    pages/양식/               4단계: 빈 답안지(또는 학생 답안지를 겹쳐 만든 빈 양식 그림) + labels.json·labels.png(칸 머리 글)
+    layout.json              1단계·4단계: 시험 양식 (양식 우선 — 빈 양식으로 한 번 정하고 모든 반의 쪽을 그 틀에 맞춘다)
+    views/<반>/NNN_cells.jpg  4단계: 학생 한 명의 판독용 그림 + NNN_views.json (NNN = 스캔에서 몇 번째 학생)
+    transcripts/<반>/NNN.json 4단계: 서브에이전트가 쓴 판독문 → merge_transcripts.py가 학생 파일의 transcript로 합친다
+    ask.json · ask/            4단계: 강사에게 물을 것 목록과 그림 조각 (아래)
   결과/
     <반>_채점답안지.pdf   점수표.xlsx
 ```
@@ -67,19 +71,36 @@
  "cells": {"1-(1)": {"score": 4, "reason": "정답", "memo": "", "review": false, "review_reason": ""}},
  "transcript": {}}
 ```
-- `no`: 반 명단의 번호. 파일 이름과 같다. 같은 반에서 겹치면 오류. 엑셀은 번호 순.
-- `status`: `graded` 또는 `absent`(미응시: `cells`는 비운다. 엑셀은 점수·석차를 비우고 비고에 `note`(없으면 "미응시 (답안지 없음)")).
+- `no`: 반 명단의 번호. 파일 이름과 같다. 이름을 확정하지 못한 학생은 **900 + 스캔의 학생 번호**(번호 미정 — 강사가 이름을 알려 주면 AI가 `no`·파일 이름을 명단 번호로 바꾼다). 같은 반에서 겹치면 오류. 엑셀은 번호 순.
+- `status`: `read`(판독만 끝남 — 4단계가 만든다, 점수 없음) · `graded`(채점 끝, 5단계) · `absent`(미응시: `cells`는 비운다. 엑셀은 점수·석차를 비우고 비고에 `note`(없으면 "미응시 (답안지 없음)")). `read`인 학생이 있으면 `check.py`(채점용)는 막는다.
 - `name_confirmed`: false면 표지에 `(이름 확인)`, 엑셀 이름 옆에도.
 - `scan`: 스캔이 있는 학생만. `pages`는 스캔 PDF에서 이 학생의 쪽들(1부터, 표지 먼저 — `[표지, 답안 쪽, …]`; 쪽 종류는 layout_pages.json이 정한다). **스캔이 없는 학생**(추가 응시·사진 제출처럼 점수만 불러 준 학생)은 `scan`을 두지 않는다 → 점수표에는 있고 PDF에서는 빠진다. 다른 반 스캔에 섞여 있던 학생은 `scan.file`·`pages_dir`만 그 파일로 달면 된다.
 - `cells[<칸 id>]`: `score`(숫자, 0~배점, 0.5 단위), `reason`(빨간 글씨 이유 — 짧은 말, 20자 안팎, 항목 ID 쓰지 않음), `memo`(엑셀 근거에 쓸 더 긴 말; 있으면 근거 시트에는 memo가, 없으면 reason이), `review`(true면 노랑·점수 뒤 `?`)와 `review_reason`(까닭 → 엑셀 비고).
   `graded`면 exam.json의 모든 칸에 점수가 있어야 한다. 만점이고 `reason`이 없으면 PDF에 이유를 쓰지 않는다.
 - `note`: 엑셀 비고(이름 문제·판독 불확실·"추가 응시" 같은 말).
-- `transcript`: 4단계가 판독문을 더할 자리. 2단계 스크립트는 읽지 않는다.
+- `name_read`·`name_candidates`: 이름을 확정하지 못한 학생만. AI가 읽은 이름과 명단의 후보.
+- `transcript`: 4단계 판독문. **칸 id는 답안 칸**(`1-1#1`, `3-1#2` — layout.json의 칸, exam.json의 채점 칸이 아니다. 채점 칸은 `band`(`3-1`)로 이어지고 한 채점 칸에 답안 칸이 여럿일 수 있다).
+  `{"1-1#1": {"text": "…", "uncertain": ["짐작으로 읽은 구절"], "by": "AI"}}` — `by`는 `AI` 또는 `강사`(강사가 고친 칸은 다시 판독해도 덮어쓰지 않는다).
+  채점(5단계)이 `[판독불가]`·`uncertain` 자리를 어떻게 읽느냐에 따라 점수가 달라진다고 보면 그 칸에 `"ask": "까닭 한마디"`를 단다 → `make_asks.py`가 그 칸만 묻는다.
+  `text`는 학생이 쓴 그대로(transcribe.md): `$수식$` · `[판독불가]` · `[지움]` · `~~지운 글~~` · `[그래프] …` · `[그림] …` · 빈 칸은 `""`.
+  2단계 스크립트(PDF·엑셀)는 읽지 않는다.
 
 **아직 정하지 않은 자리 (2단계 검수 메모 — 5·6단계 문서에서 정한다)**: ① 강사가 고친 점수와 AI 점수의 구분
 (예: 칸에 `ai_score`를 남기고 `score`는 강사 값, 또는 `by: "teacher"`) — 다시 채점할 때 강사 점수를 덮어쓰지 않으려면
 필요하다. ② 다시 채점할 칸 표시(예: 판독문을 고친 칸에 `rescore: true`). 둘 다 2단계 스크립트는 읽지 않으므로
 더해도 깨지지 않는다(모르는 키는 무시).
+
+## ask.json (4단계)
+
+```json
+{"version": 1, "items": [
+  {"no": 1, "kind": "name|cell|layout|other", "class": "1반", "cell": "name 또는 3-1#2", "key": "(스크립트가 같은 물음을 다시 만들지 않게 붙임)",
+   "where": "강사가 알아볼 말: 1반 · 3번째 학생 · 3-(2) 결과1", "image": "ask/q001.png", "ai_read": "AI가 읽은 것", "question": "짧은 물음",
+   "answer": null, "answered_by": null}]}
+```
+- `make_asks.py`가 이름 미확정 학생(`kind: name`)과 채점이 `ask`를 단 칸(`kind: cell`, 까닭은 `why`)을 모은다 — 판독 직후에 돌리면 이름만 나온다(2026-12-03 사용자: 못 읽은 글씨는 채점 뒤에 점수가 갈리는 곳만). 번호는 한 번 붙으면 바뀌지 않고, 답이 있는 물음은 `확인할_것.pdf`에서 빠진다.
+- 강사의 답은 AI가 `answer`(와 `answered_by: "강사"`)에 적고, 이름이면 학생 파일의 `name`·`no`·`name_confirmed`를, 판독이면 `transcript`의 그 칸을(`by: "강사"`) 고친다.
+- 검사: `check.py <작업 폴더> --transcript`.
 
 ## 순서 규칙
 
@@ -88,4 +109,4 @@
 
 ## 검사 (`check.py`)
 
-모르는 칸 ID · 배점 초과·음수 · 점수 누락 · 같은 반 같은 번호 · 문항·칸·band ID 중복 · `total` ≠ 배점 합 · 미응시인데 점수 · 시트 이름 · `scan.pages` 모양 · (rubric.json이 있으면) 루브릭 없는 칸·모르는 칸·빈 기준·기준 점수 합 ≠ 배점·기준 ID 중복. 오류면 PDF·엑셀을 만들지 않는다(종료 코드 1).
+(판독 단계는 `check.py --transcript`: layout.json의 칸 id · 판독문 모양·빠진 칸 · 이름·번호 · ask.json 모양.) 모르는 칸 ID · 배점 초과·음수 · 점수 누락 · 같은 반 같은 번호 · 문항·칸·band ID 중복 · `total` ≠ 배점 합 · 미응시인데 점수 · 시트 이름 · `scan.pages` 모양 · (rubric.json이 있으면) 루브릭 없는 칸·모르는 칸·빈 기준·기준 점수 합 ≠ 배점·기준 ID 중복. 오류면 PDF·엑셀을 만들지 않는다(종료 코드 1).

@@ -4,7 +4,8 @@
 # ///
 """작업 폴더의 상태 파일 검사. AI 없음. 모양은 references/state.md.
 
-사용: uv run check.py <작업 폴더> [--rubric] [-o 결과.json]
+사용: uv run check.py <작업 폴더> [--rubric | --transcript] [-o 결과.json]
+ - --transcript: 판독 단계 — layout.json의 칸 id, 학생 파일의 transcript·이름(no ≥ 1 정수), ask.json 모양. 점수·exam.json은 보지 않는다.
  - --rubric: exam.json과 rubric.json만 본다(학생·반이 아직 없는 3단계). 없이 돌리면 학생까지 모두.
  - 오류(error)가 있으면 사람이 읽을 말로 내고 종료 코드 1. 경고(warning)는 알리기만 한다.
  - marked_pdf.py·scores_xlsx.py가 시작할 때 이것을 돌린다.
@@ -197,8 +198,11 @@ def check_students(work, exam, classes, errors, warnings):
             if s.get("name_confirmed") is False:
                 stats["name_unconfirmed"] += 1
             status = s.get("status", "graded")
+            if status == "read":
+                errors.append(f"{where}: 아직 채점 전입니다(status read — 판독만 끝남). 채점한 뒤 graded로 바뀝니다.")
+                continue
             if status not in ("graded", "absent"):
-                errors.append(f"{where}: status는 graded 또는 absent여야 합니다('{status}').")
+                errors.append(f"{where}: status는 graded·absent·read여야 합니다('{status}').")
             sc = s.get("scan")
             if sc:
                 pg = sc.get("pages")
@@ -238,6 +242,79 @@ def check_students(work, exam, classes, errors, warnings):
                 if len(str(c.get("reason") or "")) > MAX_REASON:
                     warnings.append(f"{where}: 칸 '{cid}'의 이유가 {MAX_REASON}자보다 깁니다(빨간 글씨는 짧은 말).")
     return stats
+
+
+def check_transcripts(work):
+    """4단계(판독) 검사: layout.json의 칸 id, 학생 파일의 transcript·이름, ask.json. 점수는 보지 않는다. → (errors, warnings, stats)"""
+    errors, warnings = [], []
+    stats = {"students": 0, "read": 0, "name_unconfirmed": 0, "unreadable_cells": 0, "uncertain_cells": 0, "asked": 0, "unanswered": 0}
+    lp = dawoni_dir(work) / "layout.json"
+    ids = None
+    if lp.exists():
+        lay = read_json(lp)
+        ids = [a["id"] for b in lay["answer"]["bands"] for a in b["answers"]]
+    else:
+        errors.append("layout.json이 없습니다(양식을 아직 정하지 않았습니다).")
+    for cls in load_classes(work):
+        nos = {}
+        for s in load_students(work, cls):
+            where = f"{cls}/{Path(s['_file']).name}"
+            stats["students"] += 1
+            no = s.get("no")
+            if not isinstance(no, int) or isinstance(no, bool) or no < 1:
+                errors.append(f"{where}: 번호(no)가 1 이상의 정수가 아닙니다.")
+            elif no in nos:
+                errors.append(f"{cls}: 번호 {no}가 두 학생({nos[no]}, {Path(s['_file']).name})에게 있습니다.")
+            else:
+                nos[no] = Path(s["_file"]).name
+            if s.get("name_confirmed") is False:
+                stats["name_unconfirmed"] += 1
+                if not str(s.get("name_read") or s.get("name") or "").strip():
+                    warnings.append(f"{where}: 이름을 확정하지 못했는데 읽은 이름(name_read)도 없습니다.")
+            elif not str(s.get("name") or "").strip():
+                errors.append(f"{where}: 이름이 확정(name_confirmed)인데 name이 비어 있습니다.")
+            if is_absent(s):
+                continue
+            t = s.get("transcript") or {}
+            if not t:
+                warnings.append(f"{where}: 판독문(transcript)이 아직 없습니다.")
+                continue
+            stats["read"] += 1
+            for cid, c in t.items():
+                if ids is not None and cid not in ids:
+                    errors.append(f"{where}: 모르는 칸 ID '{cid}' (layout.json에 없음).")
+                if not isinstance(c, dict) or not isinstance(c.get("text"), str):
+                    errors.append(f"{where}: 칸 '{cid}'의 판독문은 {{\"text\": 글, …}} 모양이어야 합니다.")
+                    continue
+                if c.get("by") not in ("AI", "강사"):
+                    errors.append(f"{where}: 칸 '{cid}'의 by는 AI 또는 강사여야 합니다.")
+                if "[판독불가]" in c["text"] and c.get("by") != "강사":
+                    stats["unreadable_cells"] += 1
+                if c.get("uncertain"):
+                    stats["uncertain_cells"] += 1
+            if ids is not None:
+                miss = [c for c in ids if c not in t]
+                if miss:
+                    errors.append(f"{where}: 판독문에 빠진 칸 {', '.join(miss)} (빈 칸이면 text \"\").")
+    ap = dawoni_dir(work) / "ask.json"
+    if ap.exists():
+        try:
+            ask = read_json(ap)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"ask.json을 읽지 못했습니다: {e}")
+            ask = {"items": []}
+        seen = set()
+        for it in ask.get("items", []):
+            n = it.get("no")
+            if n in seen:
+                errors.append(f"ask.json: 물음 번호 {n}가 두 번 나옵니다.")
+            seen.add(n)
+            stats["asked"] += 1
+            if not str(it.get("question") or "").strip() or not str(it.get("where") or "").strip():
+                errors.append(f"ask.json: 물음 {n}에 where·question이 있어야 합니다.")
+            if it.get("answer") in (None, ""):
+                stats["unanswered"] += 1
+    return errors, warnings, stats
 
 
 def check(work):
@@ -298,7 +375,20 @@ def main(argv=None):
     ap.add_argument("work", help="작업 폴더(dawoni/ 가 들어 있는 곳)")
     ap.add_argument("-o", "--out", help="결과 JSON 경로")
     ap.add_argument("--rubric", action="store_true", help="exam.json과 rubric.json만 검사 (학생·반 없이)")
+    ap.add_argument("--transcript", action="store_true", help="판독 단계 검사: 판독문·이름·ask.json (점수는 보지 않음)")
     a = ap.parse_args(argv)
+    if a.transcript:
+        errors, warnings, stats = check_transcripts(Path(a.work))
+        for e in errors:
+            print("오류:", e)
+        for w in warnings:
+            print("경고:", w)
+        print(f"판독 검사: 학생 {stats['students']}명(판독문 있음 {stats['read']}, 이름 미확인 {stats['name_unconfirmed']}) · [판독불가] 칸 "
+              f"{stats['unreadable_cells']} · 짐작 표시 칸 {stats['uncertain_cells']} · 물음 {stats['asked']}(답 없음 {stats['unanswered']})"
+              f" — 오류 {len(errors)}, 경고 {len(warnings)}")
+        if a.out:
+            write_json(a.out, {"errors": errors, "warnings": warnings, "stats": stats})
+        return 1 if errors else 0
     errors, warnings, stats = (check_rubric_only if a.rubric else check)(Path(a.work))
     report(errors, warnings, stats)
     if a.out:

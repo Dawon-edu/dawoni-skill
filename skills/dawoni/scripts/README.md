@@ -19,8 +19,8 @@ uv run crop.py    dawoni/pages/<반> --page 2 --cell 3-1#2 --scale 1.5 -o 칸.pn
 | `pages.py` | PDF → 쪽 그림. 방향(90° 단위 + 위아래)을 내용으로 판단하고 ±3° 기울기를 바로잡는다. 기본 200dpi. `--pages 1-4`로 일부만 |
 | `layout.py` | 바로 선 쪽에서 표의 줄로 칸을 찾는다. 쪽 종류 cover / answer / other(못 찾음 — 지어내지 않는다) |
 | `students.py` | 표지 쪽에서 새 학생. 표지 없음·답안 쪽 0장·2장 이상이면 `issues`에 적는다 |
-| `template.py` | 여러 학생의 칸 구조에서 시험 양식(`layout.json`)을 정하고, 구조가 다르거나 일부만 찾은 쪽은 그 쪽의 표 틀에 양식을 맞춰 채운다. 결과는 쪽마다 `resolved`(source: found / template) |
-| `crop.py` | 칸 ID(`3-1#2`·`3-1`·`score:3-1`·`name`·`total` …)로 확대 그림. 소문항 하나에 답안 칸이 여럿이면 `3-1`로 이어 붙여 한 장 |
+| `template.py` | (`--form 양식.json`이면 양식 우선) 여러 학생의 칸 구조에서 시험 양식(`layout.json`)을 정하고, 구조가 다르거나 일부만 찾은 쪽은 그 쪽의 표 틀에 양식을 맞춰 채운다. 결과는 쪽마다 `resolved`(source: found / template) |
+| `crop.py` | 칸 ID(`3-1#2`·`3-1`·`score:3-1`·`name`·`total` …)로 확대 그림(대비 보정, `--no-enhance`로 끔). 소문항 하나에 답안 칸이 여럿이면 `3-1`로 이어 붙여 한 장 |
 | `state_lib.py` | 상태 파일(exam.json·classes.json·students/…) 읽기 공통 함수. 모양은 [state.md](../references/state.md) |
 | `check.py` | 상태 파일 검사: 모르는 칸 ID·배점 초과·점수 누락·같은 번호·배점 합. 오류면 종료 코드 1 |
 | `marked_pdf.py` | 반 하나의 빨간 글씨 채점 답안지 PDF (`--class`, `--font auto|builtin|파일`, `--no-marks`, `--students`, `--report`). 원본 스캔 쪽 위에 글씨만 얹는다. 글꼴은 PC에 깔린 한글 글꼴(저장소에 파일 없음) |
@@ -47,5 +47,30 @@ uv run check.py   <시험 폴더> --rubric                                # exam
 ```
 `read_doc.py`는 python-hwpx(HWP→HWPX·읽기에 필요한 것만 씀)와 pymupdf를 쓴다(Python 3.10 이상). 표·수식·미주·그림은 글 안에 자리를
 표시하고, 못 옮긴 것은 조용히 버리지 않고 `[못 옮김: …]`으로 표시해 `meta.json`의 `not_marked`에 센다.
+
+4단계(양식 우선 · 판독 · 확인할 것):
+
+```
+uv run blank_form.py  dawoni/pages/*/layout_pages.json -o dawoni/pages/양식     # 빈 답안지가 없을 때: 학생 답안지를 겹쳐 빈 양식 그림 (그 뒤 layout.py로 칸을 읽고 template.py --blank)
+uv run form_labels.py dawoni/pages/양식                                         # 칸 머리 글 조각 한 장 labels.png + labels.json
+uv run template.py --form dawoni/layout.json dawoni/pages/*/layout_pages.json -o dawoni/layout.json   # 양식 우선: 학생 쪽은 표 바깥 틀만 찾아 양식을 맞춤
+uv run names_sheet.py dawoni/pages/<반> -o dawoni/ask/<반>                      # 표지 성명 칸을 번호 붙여 한 장에 (AI가 명단과 대조)
+uv run init_students.py <작업 폴더> --class <반> --names …/names_result.json --roster 명단.csv --pages-dir dawoni/pages/<반>   # 이름 결과 → 학생 상태 파일
+uv run answer_views.py dawoni/pages/<반> --student N -o dawoni/views/<반> --labels dawoni/pages/양식/labels.json   # 학생 한 명의 판독용 그림(칸 모음) + 빈 칸 목록
+uv run merge_transcripts.py <작업 폴더> --class <반>                            # transcripts/<반>/NNN.json → 학생 파일의 transcript
+uv run make_asks.py   <작업 폴더>                                               # 물을 것(이름 미확정·[판독불가]) → dawoni/ask.json + 그림 조각
+uv run ask_sheet.py   dawoni/ask.json -o 확인할_것.pdf                          # 번호 붙은 확대 그림 한 장(PDF)
+uv run check.py       <작업 폴더> --transcript                                  # 판독 단계 검사
+```
+| 스크립트 | 하는 일 |
+|---|---|
+| `blank_form.py` | 답안 쪽은 표의 바깥 틀로, 표지는 점수 칸으로 맞춰 겹쳐 손글씨를 지운 빈 양식 그림(중앙값). 15장보다 적으면 "주의"(손글씨가 옅게 남음) |
+| `form_labels.py` | 양식 그림에서 칸마다 인쇄된 머리 글의 자리와 조각 모음 |
+| `names_sheet.py` | 표지 성명 칸(+`--with-class` 반명 칸)을 번호 붙여 한두 장에 모은 그림(`--width`·`--per-sheet`·`--cols`) |
+| `answer_views.py` | 학생 한 명의 판독용 그림: `--mode cells`(기본, 칸을 칸 id와 함께 모음·빈 칸은 뺌) / `page`(답안 쪽 전체 축소). `--width`. 그림은 대비 보정(옅은 글씨를 진하게, `--no-enhance`로 끔) — 빈 칸 판정은 원본으로. 답안 쪽이 둘 이상이면 첫 쪽만 그리고 "주의"(`extra_answer_pages`) |
+| `init_students.py` | 이름 판독 결과 + 명단 → 학생 파일. 명단에 하나뿐인 이름만 확정, 아니면 번호 900+학생 번호·`name_confirmed false` |
+| `merge_transcripts.py` | 서브에이전트가 쓴 판독문을 학생 파일에 합치고 검사(강사가 고친 칸은 덮어쓰지 않음) |
+| `make_asks.py` | 물을 것 목록 `ask.json`과 그림 조각(칸 둘레 3% — 넘친 끝까지, 대비 보정). 이름 미확정 학생 + 채점이 `ask`를 단 칸만(판독 직후엔 이름만). 긴 서술은 `[판독불가]` 자리만 묻는다. 이미 있는 물음은 번호·답을 그대로 둠 |
+| `ask_sheet.py` | `ask.json` → 번호 붙은 확대 그림이 든 `확인할_것.pdf` 한 개(답이 있는 물음은 뺌, `--all`) |
 
 시험: 저장소 맨 위에서 `uv run pytest` (가짜 답안지로 시험, `real_data/`가 있으면 실제 스캔 한 쪽 시험도).

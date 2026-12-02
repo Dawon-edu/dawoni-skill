@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from scan_lib import imread, imwrite  # noqa: E402
+from scan_lib import enhance, imread, imwrite  # noqa: E402
 
 
 def cell_box(page, cell):
@@ -77,6 +77,7 @@ def main(argv=None):
     ap.add_argument("--cell", required=True)
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--pad", type=float, default=0.012)
+    ap.add_argument("--no-enhance", action="store_true", help="대비 보정을 끈다(기본은 옅은 글씨를 진하게)")
     ap.add_argument("-o", "--out", required=True)
     a = ap.parse_args(argv)
     d = Path(a.pages_dir)
@@ -86,7 +87,7 @@ def main(argv=None):
         raise SystemExit(f"{a.page}쪽이 layout_pages.json에 없음")
     img = imread(d / f"p{a.page:03d}.png")
     out = crop_cell(img, page, a.cell, a.pad, a.scale)
-    imwrite(a.out, out)
+    imwrite(a.out, out if a.no_enhance else enhance(out))
     print(f"{a.cell} → {a.out} ({out.shape[1]}x{out.shape[0]})")
 
 

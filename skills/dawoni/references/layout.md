@@ -1,15 +1,19 @@
 # 답안지 양식과 칸
 
-읽는 때: 4단계 앞 (답안지 스캔을 처음 받았을 때). 스크립트 쓰는 법은 [../scripts/README.md](../scripts/README.md).
+읽는 때: 4단계 앞(양식 정하기 — SKILL.md 흐름 4) (답안지 스캔을 처음 받았을 때). 스크립트 쓰는 법은 [../scripts/README.md](../scripts/README.md).
 
-## 순서
+## 순서 (양식 우선)
 
-1. `pages.py`로 쪽 그림을 만든다 (스캔이 옆으로 누워 있어도 스크립트가 바로 세운다).
-2. `layout.py`로 쪽마다 칸을 찾고, `students.py`로 학생을 나눈다(표지 쪽에서 새 학생).
-3. `template.py`로 시험 양식(`layout.json`)을 정한다. 빈 답안지가 있으면 그 PDF를 1~2를 거쳐 `--blank`로 넣는다.
-   없으면 모든 학생 쪽의 다수 구조가 양식이다. 못 찾은 칸은 양식으로 채우고 `check`에 까닭이 남는다.
-4. AI는 칸 ID와 문항·소문항을 잇는다(소문항보다 칸이 많으면 `3-1#1`~`#4`가 한 소문항). 애매하면 강사에게 묻는다.
-   좌표는 AI가 만들지 않는다.
+한 시험의 답안지 양식은 모두 같다 → 칸 구조(소문항·칸 수)는 **빈 답안지 하나로 한 번만** 정하고, 학생 쪽에서는 표의 바깥 틀만 찾아 양식을 맞춘다.
+
+1. `pages.py`로 쪽 그림을 만든다 (스캔이 옆으로 누워 있어도 스크립트가 바로 세운다). `layout.py`로 쪽마다 칸을 찾고, `students.py`로 학생을 나눈다(표지 쪽에서 새 학생).
+2. **양식 정하기** (시험에 한 번):
+   - 빈 답안지 PDF가 있으면 1을 거친 뒤 `template.py <빈 답안지 layout_pages.json> --blank -o dawoni/layout.json`.
+   - 없으면 `blank_form.py`로 학생 답안지 40장쯤을 표의 틀에 맞춰 겹쳐(같은 자리 화소의 중앙값) **손글씨가 지워진 빈 양식 그림**을 만들고, 그것에 `layout.py`를 돌린 뒤 `template.py --blank`. 만든 그림(`p00N.png`)을 한 번 열어 본다.
+   - `form_labels.py`로 칸 머리 글(인쇄된 `(1)`·`A`·`㉠`·`[실험결과 1]`) 조각 한 장(`labels.png`)을 만들어 AI가 한 번 읽는다 — 칸과 문제의 소문항을 잇는 데 쓴다(A·B 기호 칸의 차례도 여기서 확인된다).
+3. **모든 반**: `template.py --form dawoni/layout.json <반마다 layout_pages.json…> -o dawoni/layout.json`. 쪽의 표 바깥 틀에 양식 칸을 맞춘다(`resolved.source = form`). 확인: 표 틀의 가로세로 비가 양식과 4% 넘게 다르면 다른 양식·쪽 누락으로 보고 칸을 만들지 않는다(`resolved.kind = other`); 찾은 안쪽 줄이 양식과 어긋나거나 구조가 다르면 `check`에 적되 양식 칸을 쓴다.
+   (양식을 주지 않으면 옛 방식: 쪽마다 찾고 다수 구조가 양식, 다르면 양식으로 채움.)
+4. AI는 칸 ID와 문항·소문항을 잇는다(소문항보다 칸이 많으면 `3-1#1`~`#4`가 한 소문항). 애매하면 강사에게 묻는다. 좌표는 AI가 만들지 않는다.
 
 ## 쪽 종류
 
@@ -41,7 +45,9 @@ PDF 위에 글씨를 쓸 때는 `scan_lib.img_to_pdf(쪽 항목, x, y)`로 원�
 - cover: `score_rows:[{item, box, inferred?}]`, `name_row:{name_box, class_box, school_box}`, `total_slot`
 - `resolved`(template.py 뒤): 같은 모양 + `source` found|template (+ `reason` / `filled`). **쓰는 쪽은 resolved를 본다.**
 
-`layout.json` (작업 폴더 `dawoni/`): `{from_blank, answer:{signature, bands:[… *_rel 좌표(표 틀 기준 0~1)], col_offsets}, cover:{score_rows, name_row, total_slot}, check:{<스캔 파일>:{found, template, unresolved, pages:{쪽: 까닭}}}}`
+`layout.json` (작업 폴더 `dawoni/`): `{from_blank, answer:{signature, frame_aspect, bands:[… *_rel 좌표(표 틀 기준 0~1)], col_offsets}, cover:{score_rows, name_row, total_slot}, check:{<스캔 파일>:{found, template, unresolved, pages:{쪽: 까닭}}}}`
+
+`labels.json` (양식 폴더, form_labels.py): `{box: {칸 id·소문항 id: [x0,y0,x1,y1]}, rel: {칸 id: 칸 왼쪽 위 기준 좌표}}` — `rel`은 answer_views.py가 빈 칸 판정에서 인쇄된 머리를 빼는 데 쓴다.
 
 ## 실측 (시험 하나, 12개 반 스캔 235명 470쪽)
 

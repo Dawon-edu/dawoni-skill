@@ -4,8 +4,12 @@
 # ///
 """여러 학생의 칸 배치를 모아 이 시험의 답안지 양식(layout.json)을 정하고, 못 찾은 칸은 양식으로 채운다. AI 없음.
 
-사용: uv run template.py <layout_pages.json>... -o layout.json [--blank] [--no-apply]
- --blank  주어진 layout_pages.json이 빈 답안지 PDF에서 만든 것 — 이것만으로 양식을 정한다.
+사용: uv run template.py <layout_pages.json>... -o layout.json [--blank | --form <양식 layout.json>] [--no-apply]
+ --blank  주어진 layout_pages.json이 빈 답안지 PDF(또는 blank_form.py가 겹쳐 만든 빈 양식 그림)에서 만든 것 —
+          이것만으로 양식을 정해 layout.json을 쓴다.
+ --form   양식 우선: 위 --blank로 만든 layout.json을 주면 칸 구조는 그것으로 정하고, 학생 쪽에서는 표의 바깥 틀만
+          찾아 양식을 맞춘다(칸을 쪽마다 다시 세지 않는다). 안쪽 줄이 양식과 같은 자리에 있는지는 확인으로만 남는다.
+          (양식을 안 주면 옛 방식: 학생 쪽들의 다수 구조가 양식.)
  기본으로 각 layout_pages.json의 쪽마다 'resolved'(양식에 맞춘 최종 칸)를 써 넣는다 (--no-apply로 끔).
  칸 구조가 양식과 같으면 source=found(그 쪽에서 찾은 값), 다르거나 일부만 찾았으면 source=template(그 쪽의
  표 틀에 양식을 맞춰 채움 — check에 까닭을 적는다). 틀도 못 찾으면 unresolved.
@@ -20,6 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 
+ASPECT_TOL = 0.04   # 양식 우선: 찾은 표 틀의 가로세로 비가 양식과 이만큼(비율) 넘게 다르면 다른 양식으로 본다
 DEV_FRAC = 0.014   # 같은 구조인데 양식과 표 너비의 이만큼(200dpi A4에서 약 25px) 넘게 어긋난 쪽은 양식으로 바꾼다
 
 
@@ -61,8 +66,10 @@ def build_answer_template(pages):
                         for ai, a in enumerate(b["answers"])],
         })
     cols = [statistics.median(p["table"]["x"][i] - p["table"]["x"][0] for p in ref) for i in range(len(ref[0]["table"]["x"]))]
+    fws = [frame(p)[2] - frame(p)[0] for p in ref]
+    fhs = [frame(p)[3] - frame(p)[1] for p in ref]
     return {"signature": json.loads(sig), "n_pages": len(ref), "of": len(pages), "bands": bands,
-            "col_offsets": [round(c) for c in cols]}
+            "col_offsets": [round(c) for c in cols], "frame_aspect": round(statistics.median(fw / fh for fw, fh in zip(fws, fhs)), 4)}
 
 
 def apply_answer(tpl, page):
@@ -103,16 +110,30 @@ def apply_cover(tpl, page):
     """찾은 것은 그대로, 빠진 것은 양식을 찾은 것 기준으로 옮겨 채운다."""
     res = copy.deepcopy(page)
     filled = []
-    # 옮김: 찾은 성명 칸이 있으면 그것, 없으면 찾은 점수 칸 첫 줄
-    dx = dy = 0
+    # 옮김: 찾은 성명 칸이 있으면 그것, 없으면 찾은 점수 칸 첫 줄. 빈 답안지 PDF와 학생 스캔은 축척이 다를 수
+    # 있다(스캐너 배율) → 기준 칸의 너비 비로 늘이고, 점수 칸을 둘 이상 찾았으면 그 사이 거리로 세로 비를 잡는다.
+    a = b = None
     if page.get("name_row"):
         a, b = page["name_row"]["name_box"], tpl["name_row"]["name_box"]
-        dx, dy = a[0] - b[0], a[1] - b[1]
-    elif page["score_rows"]:
+    elif page["score_rows"] and page["score_rows"][0]["item"] <= len(tpl["score_rows"]):
         r = page["score_rows"][0]
-        t = tpl["score_rows"][r["item"] - 1]["box"]
-        dx, dy = r["box"][0] - t[0], r["box"][1] - t[1]
-    sh = lambda b: [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy]
+        a, b = r["box"], tpl["score_rows"][r["item"] - 1]["box"]
+    sx = sy = 1.0
+    if a is not None and b[2] > b[0]:
+        sx = sy = (a[2] - a[0]) / (b[2] - b[0])
+    found = [r for r in page["score_rows"] if r["item"] <= len(tpl["score_rows"])]
+    if len(found) >= 2:
+        t0, t1 = tpl["score_rows"][found[0]["item"] - 1]["box"], tpl["score_rows"][found[-1]["item"] - 1]["box"]
+        if t1[1] != t0[1]:
+            sy = (found[-1]["box"][1] - found[0]["box"][1]) / (t1[1] - t0[1])
+    if abs(sx - 1) < 0.02 and abs(sy - 1) < 0.02:
+        sx = sy = 1.0   # 같은 축척(학생 답안지로 만든 양식) — 옮기기만
+    if a is None:
+        a = b = [0, 0, 0, 0]
+
+    def sh(box):
+        return [round(a[0] + (box[0] - b[0]) * sx), round(a[1] + (box[1] - b[1]) * sy),
+                round(a[0] + (box[2] - b[0]) * sx), round(a[1] + (box[3] - b[1]) * sy)]
     have = {r["item"]: r for r in page["score_rows"]}
     rows = []
     for t in tpl["score_rows"]:
@@ -140,15 +161,20 @@ def main(argv=None):
     ap.add_argument("layout_pages", nargs="+")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--blank", action="store_true")
+    ap.add_argument("--form", help="양식 우선: --blank로 만든 layout.json (칸 구조는 이것, 학생 쪽은 표의 바깥 틀만 찾음)")
     ap.add_argument("--no-apply", action="store_true")
     a = ap.parse_args(argv)
     files = [(Path(f), json.loads(Path(f).read_text(encoding="utf-8"))) for f in a.layout_pages]
     answers = [p for _, d in files for p in d["pages"] if p["kind"] == "answer"]
     covers = [p for _, d in files for p in d["pages"] if p["kind"] == "cover"]
-    if not answers:
-        raise SystemExit("답안 쪽을 하나도 못 찾았다 — 양식을 정할 수 없음")
-    at = build_answer_template(answers)
-    ct = build_cover_template(covers)
+    form = json.loads(Path(a.form).read_text(encoding="utf-8")) if a.form else None
+    if form:
+        at, ct = form["answer"], form.get("cover")
+    else:
+        if not answers:
+            raise SystemExit("답안 쪽을 하나도 못 찾았다 — 양식을 정할 수 없음")
+        at = build_answer_template(answers)
+        ct = build_cover_template(covers)
     check = {}
     W = None
     stats = Counter()
@@ -157,7 +183,33 @@ def main(argv=None):
         rep = {"found": 0, "template": 0, "unresolved": 0, "pages": {}}
         for p in d["pages"]:
             k = p["kind"]
-            if k == "answer":
+            if k == "answer" and form:
+                fx0, fy0, fx1, fy1 = frame(p)
+                asp = (fx1 - fx0) / (fy1 - fy0)
+                if at.get("frame_aspect") and abs(asp / at["frame_aspect"] - 1) > ASPECT_TOL:
+                    p["resolved"] = {"kind": "other", "reason": "표 모양이 양식과 다름(다른 양식·쪽 누락)"}
+                    rep["unresolved"] += 1
+                    rep["pages"][str(p["page"])] = "표 모양이 양식과 다름"
+                    continue
+                r = apply_answer(at, p)
+                r["source"] = "form"
+                note = None
+                if signature(p) == at["signature"]:
+                    dev = max_dev(at, p)
+                    r["max_dev_px"] = round(dev)
+                    devs.append(dev)
+                    if dev > DEV_FRAC * (fx1 - fx0):
+                        note = f"찾은 안쪽 줄이 양식과 {round(dev)}px 어긋남"
+                else:
+                    note = f"찾은 칸 구조가 양식과 다름({len(p['bands'])}행/{sum(len(b['answers']) for b in p['bands'])}칸) — 학생 글씨·옅은 줄일 수 있음"
+                p["resolved"] = r
+                if note:
+                    r["reason"] = note
+                    rep["template"] += 1
+                    rep["pages"][str(p["page"])] = "form: " + note
+                else:
+                    rep["found"] += 1
+            elif k == "answer":
                 if signature(p) == at["signature"]:
                     dev = max_dev(at, p)
                     fx0, _, fx1, _ = frame(p)
@@ -202,7 +254,9 @@ def main(argv=None):
         stats.update(found=rep["found"], template=rep["template"], unresolved=rep["unresolved"])
         if not a.no_apply:
             path.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-    out = {"version": 1, "from_blank": a.blank, "answer": at, "cover": ct, "check": check}
+    out = {"version": 1, "from_blank": bool(a.blank or (form and form.get("from_blank"))), "answer": at, "cover": ct, "check": check}
+    if form and form.get("labels"):
+        out["labels"] = form["labels"]
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     if devs:
         print(f"found 쪽의 양식과의 어긋남: 중앙값 {statistics.median(devs):.0f}px · 최대 {max(devs):.0f}px")

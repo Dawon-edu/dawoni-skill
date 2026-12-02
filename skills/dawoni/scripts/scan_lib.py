@@ -45,6 +45,27 @@ def rotate90(img, cw_deg: int):
     return cv2.rotate(img, code)
 
 
+ENHANCE_WHITE = 250   # 바탕을 고른 뒤 이보다 밝은 것은 흰색(잡티·뒷면 비침 지우기). 실측: 옅은 연필 획은 바탕을 고른 뒤 190~247
+ENHANCE_GAMMA = 3.0   # 1보다 크면 옅은 획을 진하게 (250 → 흰색, 240 → 약 200, 220 → 약 150)
+
+
+def enhance(img, white=ENHANCE_WHITE, gamma=ENHANCE_GAMMA):
+    """판독·확인용 그림의 대비 보정 (옅은 연필 글씨 대책). 잘라 낸 그림에 건다 — 칸 찾기·빈 칸 판정·채점 답안지 PDF에는 쓰지 않는다.
+    ① 종이 바탕을 고르게: 글씨보다 큰 팽창 + 흐림으로 바탕을 어림해 나눈다(그림자·누런 바탕 없애기).
+    ② 가장 어두운 쪽(0.5%)을 검정, white 이상을 흰색으로 펴고 감마로 옅은 획을 진하게. 결과는 회색조(BGR 3채널)."""
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    h, w = g.shape
+    if h < 8 or w < 8:
+        return img
+    k = max(7, (min(h, w) // 12) | 1)
+    bg = cv2.dilate(g, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    bg = cv2.GaussianBlur(bg, (0, 0), k / 2)
+    flat = np.clip(g.astype(np.float32) / np.maximum(bg.astype(np.float32), 1) * 255, 0, 255)
+    black = min(float(np.percentile(flat, 0.5)), white - 60)
+    v = np.clip((flat - black) / (white - black), 0, 1) ** gamma * 255
+    return cv2.cvtColor(v.astype(np.uint8), cv2.COLOR_GRAY2BGR)
+
+
 def ink_mask(gray, c=12):
     """잉크(검은 것) = 255. 조명 얼룩에 강하게 적응형 문턱."""
     h, w = gray.shape
