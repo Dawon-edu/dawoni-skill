@@ -25,6 +25,8 @@ uv run crop.py    dawoni/pages/<반> --page 2 --cell 3-1#2 --scale 1.5 -o 칸.pn
 | `check.py` | 상태 파일 검사: 모르는 칸 ID·배점 초과·점수 누락·같은 번호·배점 합. 오류면 종료 코드 1 |
 | `marked_pdf.py` | 반 하나의 빨간 글씨 채점 답안지 PDF (`--class`, `--font auto|builtin|파일`, `--no-marks`, `--students`, `--report`). 원본 스캔 쪽 위에 글씨만 얹는다. 글꼴은 PC에 깔린 한글 글꼴(저장소에 파일 없음) |
 | `scores_xlsx.py` | 엑셀 점수표(전체 요약·반 시트·채점 근거). 합계·평균·석차는 수식 |
+| `read_doc.py` | 시험지·해설지(HWP·HWPX·DOCX·PDF) → `text.md`(미주 해설은 달린 문항 뒤에) + `images/` + `meta.json` |
+| `bands.py` | 양식의 점수 칸 목록(루브릭 칸 잇기용) |
 | `scan_lib.py` | 공통: 그림 읽기/쓰기, 줄 찾기, 기울기, `img_to_pdf()`(쪽 그림 픽셀 → 원래 PDF 포인트. 2단계에서 글씨를 PDF에 얹을 때) |
 
 2단계(출력) — 상태 파일만 읽는다 (AI 없음):
@@ -34,5 +36,16 @@ uv run check.py       <작업 폴더>
 uv run scores_xlsx.py <작업 폴더> -o 결과/점수표.xlsx
 uv run marked_pdf.py  <작업 폴더> --class <반> -o 결과/<반>_채점답안지.pdf
 ```
+
+3단계(시험지·루브릭):
+
+```
+uv run read_doc.py <시험지.hwp|hwpx|docx|pdf> -o dawoni/doc/시험지    # text.md + images/ + meta.json (HWP는 converted.hwpx로 바꿔 읽음)
+uv run read_doc.py <문서> --probe                                    # meta만 빨리: 형식·쪽 수·글자 층 유무 (파일 분류용)
+uv run bands.py   <시험 폴더>                                         # 양식의 점수 칸(band) 목록 — 시험지 소문항과 잇는 데
+uv run check.py   <시험 폴더> --rubric                                # exam.json + rubric.json만 검사
+```
+`read_doc.py`는 python-hwpx(HWP→HWPX·읽기에 필요한 것만 씀)와 pymupdf를 쓴다(Python 3.10 이상). 표·수식·미주·그림은 글 안에 자리를
+표시하고, 못 옮긴 것은 조용히 버리지 않고 `[못 옮김: …]`으로 표시해 `meta.json`의 `not_marked`에 센다.
 
 시험: 저장소 맨 위에서 `uv run pytest` (가짜 답안지로 시험, `real_data/`가 있으면 실제 스캔 한 쪽 시험도).

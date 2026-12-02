@@ -8,6 +8,8 @@
   입력/                       강사가 넣은 스캔 PDF 등 (그대로 둔다)
   dawoni/
     exam.json                 시험 제목, 문항 → 채점 칸(배점, 점수 칸 band)
+    rubric.json               3단계: 칸마다 정답·부분 점수 기준 + 강사에게 물은 것과 답
+    doc/시험지/               3단계: read_doc.py가 읽은 것 (text.md · images/ · meta.json · converted.hwpx)
     classes.json              반 목록과 순서 (= 엑셀 시트 순서)
     students/<반>/<번호:02d>.json   학생 한 명
     pages/<스캔 이름>/        1단계: 쪽 그림 + pages.json + layout_pages.json (scripts/README.md)
@@ -29,6 +31,27 @@
 - `cells[].id`: 채점 칸의 이름 = 학생 파일의 `cells` 키. 엑셀 열 제목은 `label`(없으면 id, 줄바꿈 `\n` 가능).
 - `cells[].band`: 답안지의 **점수 칸 한 줄**(layout.md의 band, `1-1`…). 소문항이 칸 여럿이어도 점수 칸은 하나. 없으면 PDF에 그 칸 점수를 못 쓴다.
 - 문항 계·총점은 넣지 않는다(계산한다). `total`은 있으면 배점 합과 맞는지만 본다.
+
+## rubric.json
+
+```json
+{"version": 1,
+ "cells": {
+  "2-A": {"answer": "정답을 글로 (그림 답도 글로)", "source": "해설지", "confirmed": true,
+          "no_partial": false, "teacher_edited": false,
+          "criteria": [
+            {"id": "R1", "points": 2, "desc": "학생 답에 무엇이 보이면 이 점수인지",
+             "accept": ["같은 뜻의 다른 표현"], "lost_reason": "식 세우기 안 됨",
+             "levels": [{"points": 2, "desc": "…"}, {"points": 1, "desc": "…"}]}],
+          "common_wrong": [{"case": "흔한 오답", "reason": "식 틀림", "points": 0}],
+          "rules": ["엄격함·인정·감점 기준 한 줄씩"]}},
+ "asked": [{"id": "Q1", "cell": "2-A", "question": "…", "recommend": "…", "answer": "강사의 답(없으면 비움)"}]}
+```
+- `cells`의 키 = exam.json의 칸 id(모든 칸에 있어야 한다). `source`: `해설지` 또는 `AI 풀이`(후자는 강사가 확인하면 `confirmed: true`).
+- `criteria`: 비면 안 된다. `points` 합 = 그 칸의 배점(0.5 단위). `no_partial`이면 기준 하나. `levels`는 "셋 중 하나" 식 단계(점수 ≤ `points`).
+  `lost_reason`은 이 기준을 못 얻었을 때의 빨간 글씨 문구(학생이 읽는 말, 30자 이하 — 기준 ID를 쓰지 않는다).
+- `asked`: 강사에게 한 물음과 답. `cell`은 칸 id 또는 `all`. 5단계 채점이 `criteria`·`common_wrong`·`rules`를 읽는다.
+- 모르는 키는 무시한다. 검사: `scripts/check.py <작업 폴더> --rubric`.
 
 ## classes.json
 
@@ -65,4 +88,4 @@
 
 ## 검사 (`check.py`)
 
-모르는 칸 ID · 배점 초과·음수 · 점수 누락 · 같은 반 같은 번호 · 문항·칸·band ID 중복 · `total` ≠ 배점 합 · 미응시인데 점수 · 시트 이름 · `scan.pages` 모양. 오류면 PDF·엑셀을 만들지 않는다(종료 코드 1).
+모르는 칸 ID · 배점 초과·음수 · 점수 누락 · 같은 반 같은 번호 · 문항·칸·band ID 중복 · `total` ≠ 배점 합 · 미응시인데 점수 · 시트 이름 · `scan.pages` 모양 · (rubric.json이 있으면) 루브릭 없는 칸·모르는 칸·빈 기준·기준 점수 합 ≠ 배점·기준 ID 중복. 오류면 PDF·엑셀을 만들지 않는다(종료 코드 1).

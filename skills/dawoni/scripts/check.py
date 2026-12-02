@@ -4,10 +4,12 @@
 # ///
 """작업 폴더의 상태 파일 검사. AI 없음. 모양은 references/state.md.
 
-사용: uv run check.py <작업 폴더> [-o 결과.json]
+사용: uv run check.py <작업 폴더> [--rubric] [-o 결과.json]
+ - --rubric: exam.json과 rubric.json만 본다(학생·반이 아직 없는 3단계). 없이 돌리면 학생까지 모두.
  - 오류(error)가 있으면 사람이 읽을 말로 내고 종료 코드 1. 경고(warning)는 알리기만 한다.
  - marked_pdf.py·scores_xlsx.py가 시작할 때 이것을 돌린다.
 검사: 모르는 칸 ID, 배점 초과·음수, 점수 누락, 같은 반 같은 번호, 문항·칸 ID 중복, exam.json 배점 합, 시트 이름.
+ rubric.json이 있으면: 칸 ID(없는 칸·루브릭 없는 칸), 빈 기준, 기준 점수 합 = 칸 배점, 기준 ID 중복, 답 없음, 강사 답 없는 물음.
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from state_lib import (SHEET_BAD, dawoni_dir, is_absent, load_classes, load_exam, load_students, num,  # noqa: E402
-                       write_json)
+                       read_json, write_json)
 
 MAX_REASON = 30   # 빨간 글씨 이유는 짧은 말(20자 안팎). 이보다 길면 경고
 
@@ -66,6 +68,81 @@ def check_exam(work, errors, warnings):
     if not exam.get("title"):
         warnings.append("exam.json에 title(시험 제목)이 없습니다. 엑셀 첫 줄에 쓸 말입니다.")
     return exam
+
+
+def check_rubric(work, exam, errors, warnings):
+    """rubric.json 검사 — 파일이 있을 때만. 모양은 references/state.md. → (칸 수, 물음 수, 답 없는 물음 수) 또는 None."""
+    p = dawoni_dir(work) / "rubric.json"
+    if not p.exists():
+        return None
+    try:
+        rub = read_json(p)
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"rubric.json을 읽지 못했습니다: {e}")
+        return None
+    cells = rub.get("cells")
+    if not isinstance(cells, dict) or not cells:
+        errors.append("rubric.json에 cells(칸별 기준)가 없습니다.")
+        return None
+    exam_cells = {c["id"]: c for c in exam["cells"]} if exam else {}
+    for cid in cells:
+        if exam and cid not in exam_cells:
+            errors.append(f"rubric.json: 모르는 칸 ID '{cid}' (exam.json에 없음).")
+    for cid, cdef in exam_cells.items():
+        if cid not in cells:
+            errors.append(f"rubric.json: 칸 '{cid}'의 기준이 없습니다.")
+    for cid, r in cells.items():
+        r = r or {}
+        crit = r.get("criteria")
+        if not isinstance(crit, list) or not crit:
+            errors.append(f"rubric.json: 칸 '{cid}'에 기준(criteria)이 없습니다.")
+            continue
+        seen, tot = set(), 0
+        for k in crit:
+            kid = k.get("id")
+            where = f"rubric.json: 칸 '{cid}' 기준 '{kid}'"
+            if not kid:
+                errors.append(f"rubric.json: 칸 '{cid}'에 ID 없는 기준이 있습니다.")
+            elif kid in seen:
+                errors.append(f"{where}가 두 번 나옵니다.")
+            seen.add(kid)
+            pts = num(k.get("points"))
+            if pts is None or pts <= 0:
+                errors.append(f"{where}의 점수(points)가 0보다 큰 숫자가 아닙니다.")
+            else:
+                tot += pts
+                if pts * 2 != int(pts * 2):
+                    warnings.append(f"{where}의 점수 {pts}가 0.5 단위가 아닙니다.")
+            for lv in k.get("levels") or []:
+                lp = num(lv.get("points"))
+                if lp is None or lp < 0 or (pts is not None and lp > pts) or not str(lv.get("desc") or "").strip():
+                    errors.append(f"{where}의 단계(levels)가 잘못됐습니다 — 점수는 0~{pts}, 설명이 있어야 합니다.")
+            if not str(k.get("desc") or "").strip():
+                errors.append(f"{where}에 설명(desc)이 없습니다(빈 기준).")
+            lr = str(k.get("lost_reason") or "")
+            if len(lr) > MAX_REASON:
+                warnings.append(f"{where}의 감점 문구가 {MAX_REASON}자보다 깁니다(빨간 글씨는 짧은 말).")
+        want = num(exam_cells.get(cid, {}).get("points"))
+        if want is not None and tot != want:
+            errors.append(f"rubric.json: 칸 '{cid}'의 기준 점수 합({tot:g})이 배점({want:g})과 다릅니다.")
+        if r.get("no_partial") and len(crit) != 1:
+            errors.append(f"rubric.json: 칸 '{cid}'는 부분점수 없음인데 기준이 {len(crit)}개입니다(1개여야 함).")
+        if not str(r.get("answer") or "").strip():
+            warnings.append(f"rubric.json: 칸 '{cid}'에 정답(answer)이 비어 있습니다.")
+        if r.get("source") == "AI 풀이" and not r.get("confirmed"):
+            warnings.append(f"rubric.json: 칸 '{cid}'는 해설지가 없어 AI가 푼 것인데 강사 확인 전입니다.")
+        for w in r.get("common_wrong") or []:
+            if len(str(w.get("reason") or "")) > MAX_REASON:
+                warnings.append(f"rubric.json: 칸 '{cid}'의 흔한 오답 문구가 {MAX_REASON}자보다 깁니다.")
+    asked = rub.get("asked") or []
+    unanswered = 0
+    for q in asked:
+        if q.get("cell") and exam and q["cell"] not in exam_cells and q["cell"] != "all":
+            errors.append(f"rubric.json: 물음 '{q.get('id')}'의 칸 '{q['cell']}'이 exam.json에 없습니다.")
+        if not str(q.get("answer") or "").strip():
+            unanswered += 1
+            warnings.append(f"rubric.json: 물음 '{q.get('id')}'에 강사 답이 아직 없습니다.")
+    return len(cells), len(asked), unanswered
 
 
 def check_class_id(cid, errors):
@@ -163,6 +240,24 @@ def check(work):
     if not classes:
         errors.append("반이 없습니다(classes.json 또는 students/<반>/ 폴더).")
     stats = check_students(work, exam, classes, errors, warnings)
+    rub = check_rubric(work, exam, errors, warnings) if exam else None
+    if rub:
+        stats["rubric_cells"], stats["rubric_asked"], stats["rubric_unanswered"] = rub
+    return errors, warnings, stats
+
+
+def check_rubric_only(work):
+    """학생·반이 아직 없을 때(루브릭 만드는 중): exam.json + rubric.json만."""
+    errors, warnings = [], []
+    exam = check_exam(work, errors, warnings)
+    stats = {"classes": 0, "students": 0, "absent": 0, "review": 0, "name_unconfirmed": 0, "no_scan": 0}
+    if exam:
+        if not (dawoni_dir(work) / "rubric.json").exists():
+            errors.append("rubric.json이 없습니다.")
+        else:
+            rub = check_rubric(work, exam, errors, warnings)
+            if rub:
+                stats["rubric_cells"], stats["rubric_asked"], stats["rubric_unanswered"] = rub
     return errors, warnings, stats
 
 
@@ -172,9 +267,14 @@ def report(errors, warnings, stats, quiet=False):
     if not quiet:
         for w in warnings:
             print("경고:", w)
-    print(f"검사: 반 {stats['classes']}개 · 학생 {stats['students']}명(미응시 {stats['absent']}, 이름 미확인 "
-          f"{stats['name_unconfirmed']}, 검토 필요 칸 {stats['review']}, 스캔 없음 {stats['no_scan']}) — "
-          f"오류 {len(errors)}, 경고 {len(warnings)}")
+    tail = f"오류 {len(errors)}, 경고 {len(warnings)}"
+    if stats["classes"] or stats["students"] or "rubric_cells" not in stats:
+        print(f"검사: 반 {stats['classes']}개 · 학생 {stats['students']}명(미응시 {stats['absent']}, 이름 미확인 "
+              f"{stats['name_unconfirmed']}, 검토 필요 칸 {stats['review']}, 스캔 없음 {stats['no_scan']}) — {tail}")
+        tail = ""
+    if "rubric_cells" in stats:
+        print(f"루브릭: 칸 {stats['rubric_cells']}개 · 강사에게 한 물음 {stats['rubric_asked']}개"
+              f"(답 없는 것 {stats['rubric_unanswered']})" + (f" — {tail}" if tail else ""))
 
 
 def main(argv=None):
@@ -185,8 +285,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("work", help="작업 폴더(dawoni/ 가 들어 있는 곳)")
     ap.add_argument("-o", "--out", help="결과 JSON 경로")
+    ap.add_argument("--rubric", action="store_true", help="exam.json과 rubric.json만 검사 (학생·반 없이)")
     a = ap.parse_args(argv)
-    errors, warnings, stats = check(Path(a.work))
+    errors, warnings, stats = (check_rubric_only if a.rubric else check)(Path(a.work))
     report(errors, warnings, stats)
     if a.out:
         write_json(a.out, {"errors": errors, "warnings": warnings, "stats": stats})

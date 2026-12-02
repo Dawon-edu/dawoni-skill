@@ -57,9 +57,9 @@ description: 손글씨 서술형 답안지 채점(다워니). 시험지·해설�
 
 | 단계 | 하는 일 | 읽을 문서 |
 |---|---|---|
-| 1 | 시험지 읽기 — 해설은 보통 시험지의 미주에 있다(HWP·HWPX, HWP는 HWPX로 바꿔서). PDF·DOCX도 — 문항·소문항·배점 파악 | `references/rubric.md` |
-| 2 | 해설지를 따라 풀어 부분 점수 루브릭 작성 | `references/rubric.md` |
-| 3 | 불완전한 곳만 강사에게 간단히 묻고 루브릭 확정 | `references/rubric.md` |
+| 1 | 시험지 읽기: `scripts/read_doc.py 시험지 -o dawoni/doc/시험지` — 해설은 보통 시험지의 미주에 있다(HWP·HWPX, HWP는 스크립트가 HWPX로 바꿔 읽음). PDF·DOCX도. 문항·소문항·배점 파악, 점수 칸(`scripts/bands.py`)과 잇기 → `dawoni/exam.json` | `references/rubric.md` |
+| 2 | 해설지를 따라 풀어 부분 점수 루브릭 작성 → `dawoni/rubric.json` | `references/rubric.md` |
+| 3 | 불완전한 곳만 번호 붙여 한 번에 묻고(추천 달아서) 루브릭 확정, `scripts/check.py <시험 폴더> --rubric` | `references/rubric.md` |
 | 4 | 답안지 양식에서 답안 칸 배치 읽기 — 소문항보다 칸이 많을 수 있다 (문항 → 소문항 → 칸) | `references/layout.md` |
 | 5 | 반 명단 + 반별 답안지 스캔 PDF 판독 (이름은 그 반 명단과 대조) | `references/transcribe.md` |
 | 6 | 못 읽은 곳·이름·애매한 칸을 번호 붙인 확대 그림 한 장(`확인할_것`)으로 모아 묻기 | `references/transcribe.md` |
