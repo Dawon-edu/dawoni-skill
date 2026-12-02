@@ -43,6 +43,6 @@ PDF 위에 글씨를 쓸 때는 `scan_lib.img_to_pdf(쪽 항목, x, y)`로 원�
 
 `layout.json` (작업 폴더 `dawoni/`): `{from_blank, answer:{signature, bands:[… *_rel 좌표(표 틀 기준 0~1)], col_offsets}, cover:{score_rows, name_row, total_slot}, check:{<스캔 파일>:{found, template, unresolved, pages:{쪽: 까닭}}}}`
 
-## 실측 (물리 월례평가, 12개 반 스캔 235명 470쪽)
+## 실측 (시험 하나, 12개 반 스캔 235명 470쪽)
 
 방향 470/470, 학생 나누기 12개 반 모두 엑셀과 일치, 칸 찾기 실패 0 — 수치와 까닭은 [../../../docs/개발_계획.md](../../../docs/개발_계획.md)의 1단계 진행 기록.
