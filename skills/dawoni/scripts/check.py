@@ -1,0 +1,197 @@
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""작업 폴더의 상태 파일 검사. AI 없음. 모양은 references/state.md.
+
+사용: uv run check.py <작업 폴더> [-o 결과.json]
+ - 오류(error)가 있으면 사람이 읽을 말로 내고 종료 코드 1. 경고(warning)는 알리기만 한다.
+ - marked_pdf.py·scores_xlsx.py가 시작할 때 이것을 돌린다.
+검사: 모르는 칸 ID, 배점 초과·음수, 점수 누락, 같은 반 같은 번호, 문항·칸 ID 중복, exam.json 배점 합, 시트 이름.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from state_lib import (SHEET_BAD, dawoni_dir, is_absent, load_classes, load_exam, load_students, num,  # noqa: E402
+                       write_json)
+
+MAX_REASON = 30   # 빨간 글씨 이유는 짧은 말(20자 안팎). 이보다 길면 경고
+
+
+def check_exam(work, errors, warnings):
+    p = dawoni_dir(work) / "exam.json"
+    if not p.exists():
+        errors.append(f"exam.json이 없습니다: {p}")
+        return None
+    try:
+        exam = load_exam(work)
+    except Exception as e:  # noqa: BLE001 — 사람이 메모장으로 고치다 깨진 JSON
+        errors.append(f"exam.json을 읽지 못했습니다: {e}")
+        return None
+    if not exam.get("items"):
+        errors.append("exam.json에 문항(items)이 없습니다.")
+        return None
+    seen_item, seen_cell, seen_band = set(), set(), set()
+    for it in exam["items"]:
+        if it.get("id") in seen_item:
+            errors.append(f"exam.json: 문항 ID '{it.get('id')}'가 두 번 나옵니다.")
+        seen_item.add(it.get("id"))
+        if not it.get("cells"):
+            errors.append(f"exam.json: 문항 '{it.get('id')}'에 채점 칸이 없습니다.")
+        for c in it.get("cells", []):
+            cid = c.get("id")
+            if not cid:
+                errors.append(f"exam.json: 문항 '{it.get('id')}'에 ID 없는 칸이 있습니다.")
+                continue
+            if cid in seen_cell:
+                errors.append(f"exam.json: 칸 ID '{cid}'가 두 번 나옵니다.")
+            seen_cell.add(cid)
+            pts = num(c.get("points"))
+            if pts is None or pts <= 0:
+                errors.append(f"exam.json: 칸 '{cid}'의 배점(points)이 0보다 큰 숫자가 아닙니다.")
+            band = c.get("band")
+            if band:
+                if band in seen_band:
+                    errors.append(f"exam.json: 점수 칸 band '{band}'가 두 칸에 걸려 있습니다.")
+                seen_band.add(band)
+            else:
+                warnings.append(f"exam.json: 칸 '{cid}'에 band가 없어 채점 답안지 PDF에 점수를 쓰지 못합니다.")
+    s = sum(num(c.get("points")) or 0 for c in exam["cells"])
+    if num(exam.get("total")) is not None and exam["total"] != s:
+        errors.append(f"exam.json: total({exam['total']})이 칸 배점의 합({s})과 다릅니다.")
+    if not exam.get("title"):
+        warnings.append("exam.json에 title(시험 제목)이 없습니다. 엑셀 첫 줄에 쓸 말입니다.")
+    return exam
+
+
+def check_class_id(cid, errors):
+    if len(cid) > 31 or SHEET_BAD.search(cid) or not cid.strip():
+        errors.append(f"반 이름 '{cid}'을 엑셀 시트 이름으로 쓸 수 없습니다(31자 이하, []:*?/\\ 금지).")
+
+
+def check_students(work, exam, classes, errors, warnings):
+    stats = {"classes": 0, "students": 0, "absent": 0, "review": 0, "name_unconfirmed": 0, "no_scan": 0}
+    cell_ids = {c["id"]: c for c in exam["cells"]} if exam else {}
+    sd = dawoni_dir(work) / "students"
+    if sd.exists():
+        for d in sorted(x.name for x in sd.iterdir() if x.is_dir()):
+            if d not in classes:
+                warnings.append(f"students/{d} 폴더의 반이 classes.json에 없습니다(엑셀·PDF에서 빠집니다).")
+    seen_class = set()
+    for cls in classes:
+        check_class_id(cls, errors)
+        if cls in seen_class:
+            errors.append(f"classes.json: 반 '{cls}'가 두 번 나옵니다.")
+        seen_class.add(cls)
+        stats["classes"] += 1
+        nos = {}
+        for s in load_students(work, cls):
+            where = f"{cls}/{Path(s['_file']).name}"
+            stats["students"] += 1
+            if s.get("class") != cls:
+                errors.append(f"{where}: class가 '{s.get('class')}'인데 폴더는 '{cls}'입니다.")
+            no = s.get("no")
+            if not isinstance(no, int) or isinstance(no, bool) or no < 1:
+                errors.append(f"{where}: 번호(no)가 1 이상의 정수가 아닙니다.")
+            else:
+                if no in nos:
+                    errors.append(f"{cls}: 번호 {no}가 두 학생({nos[no]}, {Path(s['_file']).name})에게 있습니다.")
+                nos[no] = Path(s["_file"]).name
+                if Path(s["_file"]).stem != f"{no:02d}":
+                    warnings.append(f"{where}: 파일 이름이 번호({no:02d})와 다릅니다.")
+            if not str(s.get("name") or "").strip():
+                warnings.append(f"{where}: 이름이 비어 있습니다.")
+            if s.get("name_confirmed") is False:
+                stats["name_unconfirmed"] += 1
+            status = s.get("status", "graded")
+            if status not in ("graded", "absent"):
+                errors.append(f"{where}: status는 graded 또는 absent여야 합니다('{status}').")
+            sc = s.get("scan")
+            if sc:
+                pg = sc.get("pages")
+                if not (isinstance(pg, list) and pg and all(isinstance(x, int) and not isinstance(x, bool) and x >= 1
+                                                            for x in pg)):
+                    errors.append(f"{where}: scan.pages는 쪽 번호(1 이상 정수) 목록이어야 합니다 — [표지, 답안 쪽, …].")
+                if not sc.get("file") or not sc.get("pages_dir"):
+                    errors.append(f"{where}: scan에 file·pages_dir이 있어야 합니다.")
+            else:
+                stats["no_scan"] += 1
+            cells = s.get("cells") or {}
+            if status == "absent":
+                stats["absent"] += 1
+                if any(num((c or {}).get("score")) is not None for c in cells.values()):
+                    errors.append(f"{where}: 미응시(absent)인데 점수가 있습니다.")
+                continue
+            for cid, c in cells.items():
+                if cid not in cell_ids:
+                    errors.append(f"{where}: 모르는 칸 ID '{cid}' (exam.json에 없음).")
+            for cid, cdef in cell_ids.items():
+                c = cells.get(cid)
+                v = num((c or {}).get("score"))
+                if v is None:
+                    errors.append(f"{where}: 칸 '{cid}'의 점수가 없습니다.")
+                    continue
+                pts = num(cdef.get("points")) or 0
+                if v < 0:
+                    errors.append(f"{where}: 칸 '{cid}'의 점수가 음수입니다({v}).")
+                elif v > pts:
+                    errors.append(f"{where}: 칸 '{cid}'의 점수 {v}가 배점 {pts}보다 큽니다.")
+                if v * 2 != int(v * 2):
+                    warnings.append(f"{where}: 칸 '{cid}'의 점수 {v}가 0.5 단위가 아닙니다.")
+                if c.get("review"):
+                    stats["review"] += 1
+                    if not c.get("review_reason"):
+                        warnings.append(f"{where}: 칸 '{cid}'가 검토 필요인데 까닭(review_reason)이 없습니다.")
+                if len(str(c.get("reason") or "")) > MAX_REASON:
+                    warnings.append(f"{where}: 칸 '{cid}'의 이유가 {MAX_REASON}자보다 깁니다(빨간 글씨는 짧은 말).")
+    return stats
+
+
+def check(work):
+    """→ (errors, warnings, stats). 다른 스크립트가 불러 쓴다."""
+    errors, warnings = [], []
+    exam = check_exam(work, errors, warnings)
+    try:
+        classes = load_classes(work)
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"classes.json을 읽지 못했습니다: {e}")
+        classes = []
+    if not classes:
+        errors.append("반이 없습니다(classes.json 또는 students/<반>/ 폴더).")
+    stats = check_students(work, exam, classes, errors, warnings)
+    return errors, warnings, stats
+
+
+def report(errors, warnings, stats, quiet=False):
+    for e in errors:
+        print("오류:", e)
+    if not quiet:
+        for w in warnings:
+            print("경고:", w)
+    print(f"검사: 반 {stats['classes']}개 · 학생 {stats['students']}명(미응시 {stats['absent']}, 이름 미확인 "
+          f"{stats['name_unconfirmed']}, 검토 필요 칸 {stats['review']}, 스캔 없음 {stats['no_scan']}) — "
+          f"오류 {len(errors)}, 경고 {len(warnings)}")
+
+
+def main(argv=None):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("work", help="작업 폴더(dawoni/ 가 들어 있는 곳)")
+    ap.add_argument("-o", "--out", help="결과 JSON 경로")
+    a = ap.parse_args(argv)
+    errors, warnings, stats = check(Path(a.work))
+    report(errors, warnings, stats)
+    if a.out:
+        write_json(a.out, {"errors": errors, "warnings": warnings, "stats": stats})
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
