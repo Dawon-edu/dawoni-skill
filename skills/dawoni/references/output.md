@@ -1,12 +1,12 @@
 # 채점 답안지 PDF와 엑셀 점수표
 
-읽는 때: 8단계 (결과물 만들기). 입력은 [state.md](state.md)의 상태 파일뿐 — 점수가 AI 채점이든 기준 점수든 같다.
+읽는 때: 결과물을 만들 때(`dawoni.py finish`가 아래를 차례로 한다 — 낱개로 돌릴 때만 이 명령). 입력은 [state.md](state.md)의 상태 파일뿐 — 점수가 AI 채점이든 기준 점수든 같다.
 둘 다 시작할 때 `check.py`를 돌리고, 오류가 있으면 만들지 않는다.
 
 ```
 uv run scripts/check.py       <작업 폴더>
-uv run scripts/scores_xlsx.py <작업 폴더> [-o 결과/점수표.xlsx]
-uv run scripts/marked_pdf.py  <작업 폴더> --class <반> [--font auto|builtin|<글꼴 파일>] [--no-marks] [-o 결과.pdf] [--students 3,5] [--report 보고.json]
+uv run scripts/scores_xlsx.py <작업 폴더> [-o <시험명>.xlsx]
+uv run scripts/marked_pdf.py  <작업 폴더> --class <반> [--font auto|builtin|<글꼴 파일>] [--no-marks] [-o "채점 답안지/<반>_채점답안지.pdf"] [--students 3,5] [--report 보고.json]
 ```
 
 ## 빨간 글씨 PDF (`marked_pdf.py`, 반 하나)

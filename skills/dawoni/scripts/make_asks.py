@@ -23,21 +23,14 @@ import cv2
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from crop import cell_box, crop_box, crop_cell  # noqa: E402
 from scan_lib import enhance, imread, imwrite  # noqa: E402
-from state_lib import dawoni_dir, load_classes, load_students, read_json, write_json  # noqa: E402
+from state_lib import display_names, dawoni_dir, load_classes, load_students, read_json, write_json  # noqa: E402
 
 UNREADABLE = "[판독불가]"
 
 
 def cell_names(work):
-    """칸 id(답안 칸 `3-1#2`) → 강사가 알아볼 이름. exam.json의 band·label로."""
-    p = dawoni_dir(work) / "exam.json"
-    names = {}
-    if p.exists():
-        for it in read_json(p).get("items", []):
-            for c in it.get("cells", []):
-                if c.get("band"):
-                    names[c["band"]] = str(c.get("label") or c["id"]).replace("\n", " ")
-    return names
+    """칸 id(답안 칸 `3-1#2`의 band) → 강사가 알아볼 이름("3번 (2) 결과1"). exam.json의 문항 이름·label로."""
+    return display_names(work)
 
 
 def human_cell(cid, names):

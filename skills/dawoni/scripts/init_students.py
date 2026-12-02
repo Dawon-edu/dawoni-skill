@@ -5,7 +5,7 @@
 """이름 판독 결과 + 반 명단 → 학생 상태 파일(dawoni/students/<반>/<번호>.json)을 만든다. AI 없음.
 
 사용: uv run init_students.py <작업 폴더> --class 1반 --names dawoni/ask/1반/names_result.json
-        [--roster 명단.csv] --pages-dir dawoni/pages/1반 [--scan-file 입력/1반.pdf]
+        [--roster 명단.csv] --pages-dir dawoni/pages/1반 [--scan-file 2_답안지/1반.pdf]
  names_result.json: {"items": [{"student": 1, "read": "읽은 이름", "match": "명단의 이름 또는 null", "candidates": [], "note": ""}]}
    student = students.json의 학생 번호(스캔에서 몇 번째 학생).
  명단: CSV(번호,이름; 머리줄 있음, UTF-8, 엑셀에서 저장한 BOM 가능) — 전화번호 등 다른 열은 읽지 않는다.
@@ -72,7 +72,7 @@ def init(work, cls, names, roster, pages_dir, scan_file=None):
         else:
             no, name = 900 + idx, it.get("read") or ""
             unconfirmed += 1
-        scan = {"file": scan_file or f"입력/{meta['source']}", "pages_dir": str(pages_dir), "pages": s["pages"]}
+        scan = {"file": scan_file or f"2_답안지/{meta['source']}", "pages_dir": str(pages_dir), "pages": s["pages"]}
         rec = {"class": cls, "no": no, "name": name, "name_confirmed": ok, "status": "read", "scan": scan,
                "note": "" if ok else "(이름 확인)", "cells": {}, "transcript": {}}
         if not ok:

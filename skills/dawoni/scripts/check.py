@@ -126,6 +126,8 @@ def check_rubric(work, exam, errors, warnings):
                     errors.append(f"{where}의 단계(levels)가 잘못됐습니다 — 점수는 0~{pts}, 설명이 있어야 합니다.")
             if not str(k.get("desc") or "").strip():
                 errors.append(f"{where}에 설명(desc)이 없습니다(빈 기준).")
+            if len(str(k.get("desc") or "")) >= 20 and not r.get("no_partial") and not k.get("accept"):
+                warnings.append(f"{where}는 서술 기준인데 인정 표현(accept)이 비어 있습니다 — 같은 뜻으로 학생이 쓸 만한 표현을 서너 개 이상 넓혀 채우세요(rubric.md 4절).")
             lr = str(k.get("lost_reason") or "")
             if len(lr) > MAX_REASON:
                 warnings.append(f"{where}의 감점 문구가 {MAX_REASON}자보다 깁니다(빨간 글씨는 짧은 말).")
@@ -330,8 +332,8 @@ def check_transcripts(work):
     return errors, warnings, stats
 
 
-def check(work):
-    """→ (errors, warnings, stats). 다른 스크립트가 불러 쓴다."""
+def check(work, only=None):
+    """→ (errors, warnings, stats). 다른 스크립트가 불러 쓴다. `only`: 이 반들만 학생을 본다(한 반의 PDF — 다른 반이 채점 전이어도)."""
     errors, warnings = [], []
     exam = check_exam(work, errors, warnings)
     try:
@@ -341,6 +343,8 @@ def check(work):
         classes = []
     if not classes:
         errors.append("반이 없습니다(classes.json 또는 students/<반>/ 폴더).")
+    if only:
+        classes = [c for c in classes if c in only]
     stats = check_students(work, exam, classes, errors, warnings)
     rub = check_rubric(work, exam, errors, warnings) if exam else None
     if rub:

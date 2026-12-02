@@ -4,6 +4,24 @@
 스크립트 머리의 인라인 메타데이터). 모두 AI 없이 돌고, 결과는 JSON + 사람이 읽을 한두 줄. 공통 함수는 `scan_lib.py`.
 Windows 경로·한글 파일 이름에서 돌도록 그림은 `cv2.imread` 대신 바이트로 읽고 쓴다.
 
+## 큰 명령 `dawoni.py` (SKILL.md는 이것만 가르친다)
+
+시험 폴더(`<시험명>/`)를 인자로. 모두 다시 돌려도 안전하다(있는 결과는 건너뜀, `--force`).
+
+```
+uv run dawoni.py status     <시험 폴더>   # 지금 어디까지: 입력·반마다 스캔/판독/채점 학생 수·검토 칸·물을 것·결과물·다음에 할 일 → dawoni/status.json
+uv run dawoni.py prepare    <시험 폴더> [--organize] [--set 파일=분류]
+                                           # classify → read_doc → (빈 답안지|blank_form) → 양식 → 반마다 pages·layout·students → template --form → roster → names_sheet → dawoni/prepare.json
+uv run dawoni.py read-prep  <시험 폴더>   # 이름 결과가 있으면 init_students, 판독 안 된 학생마다 answer_views, 묶음 목록 → dawoni/batches/read.json
+uv run dawoni.py grade-prep <시험 폴더>   # merge_transcripts, 채점 안 된 학생을 묶음 글로(grade_pack), 다시 채점할 칸은 따로 → dawoni/batches/grade.json
+uv run dawoni.py finish     <시험 폴더>   # merge_grades → answer_check → check → make_asks → ask_sheet → marked_pdf(반마다) → scores_xlsx → 검토 필요 목록(dawoni/검토필요.md). 채점 전인 반이 있으면 끝난 반만 만들고 점수표는 미룸. 못 읽은 글씨가 학생의 절반 넘게 있는 반을 알림(스캔이 옅을 수 있음)
+uv run dawoni.py fix        <시험 폴더> --class 반 --teacher 번호,칸,점수,이유 | --rescore 번호,칸 | --rescore-cell 칸
+```
+AI가 하는 일은 그 사이: 시험지를 읽고 루브릭을 쓰고, 이름을 읽고, 서브에이전트에게 판독·채점 묶음을 맡기고, 강사에게 묻는 것. 명령마다 출력은 `dawoni/logs/`.
+`classify.py`(폴더 분류 — 파일마다 사실과 제안, `--apply`는 옮기기만)·`roster.py`(엑셀·CSV 명단 → 반마다 `번호,이름` CSV, 전화번호 등 버림, 사진은 알림만. `--suggest-scans`: 명단의 반 이름 목록과 스캔 파일마다 잇기 제안)·`merge_scans.py`(한 반을 나눠 스캔한 파일을 이어 붙임)·`answer_check.py`(값·부호만 쓰는 단답 칸을 정답과 대어 어긋나면 검토 필요)는 큰 명령이 부른다.
+
+## 낱개 스크립트
+
 한 반(스캔 PDF 하나)을 처리하는 순서 (작업 폴더의 `dawoni/pages/<반>/`에 둔다고 하자):
 
 ```
@@ -33,8 +51,8 @@ uv run crop.py    dawoni/pages/<반> --page 2 --cell 3-1#2 --scale 1.5 -o 칸.pn
 
 ```
 uv run check.py       <작업 폴더>
-uv run scores_xlsx.py <작업 폴더> -o 결과/점수표.xlsx
-uv run marked_pdf.py  <작업 폴더> --class <반> -o 결과/<반>_채점답안지.pdf
+uv run scores_xlsx.py <작업 폴더> -o <시험명>.xlsx
+uv run marked_pdf.py  <작업 폴더> --class <반> -o "채점 답안지/<반>_채점답안지.pdf"
 ```
 
 3단계(시험지·루브릭):

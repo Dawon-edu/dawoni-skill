@@ -176,6 +176,7 @@ def teacher_set(work, cls, no, cid, score, reason, why=""):
     sc = int(sc) if sc == int(sc) else sc
     if sc < 0 or sc > cell["points"] or sc * 2 != int(sc * 2):
         raise SystemExit(f"점수 {score}가 0~{cell['points']}(0.5 단위)가 아님")
+    reason = reason or old.get("reason", "")   # 이유를 안 주면(점수만 정함·그대로 둠) 지금 이유를 그대로
     rec = {"score": sc, "reason": "" if is_full(sc, cell["points"]) else reason, "memo": why, "review": False, "review_reason": "", "by": "강사",
            "ai_score": old.get("ai_score", old.get("score"))}
     s.setdefault("cells", {})[cid] = rec

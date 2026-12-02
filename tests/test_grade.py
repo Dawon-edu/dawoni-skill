@@ -160,3 +160,20 @@ def test_format_only_review_reason_is_checked(tmp_path):
     _, warnings, _ = check_mod.check(w)
     bad = [x for x in warnings if "형식만 틀림" in x]
     assert len(bad) == 2 and any("'1-(2)'" in x and "봐주면 n점" in x for x in bad) and any("9" in x for x in bad)
+
+
+def test_teacher_keep_score_keeps_reason_and_check_only_class(tmp_path):
+    """6단계 검수: '그대로 두라'(점수만, 이유 없이)면 지금 이유가 남고 검토 표시가 풀린다 · check(only=)는 그 반만 본다."""
+    w = _work(tmp_path)
+    write_json(w / "dawoni" / "grades" / CLS / "x.json", {"items": [
+        {"student": 1, "cell": "1-(1)", "score": 0, "reason": "값 틀림", "review": True, "review_reason": "엄격함을 가르는 답"},
+        {"student": 1, "cell": "1-(2)", "score": 4}, {"student": 3, "cell": "1-(1)", "score": 0}, {"student": 3, "cell": "1-(2)", "score": 4}]})
+    merge_grades.merge(w, CLS)
+    merge_grades.teacher_set(w, CLS, 1, "1-(1)", "0", "")
+    c = read_json(w / "dawoni" / "students" / CLS / "01.json")["cells"]["1-(1)"]
+    assert c["reason"] == "값 틀림" and c["review"] is False and c["by"] == "강사"
+    # 다른 반이 아직 판독만 끝났어도 이 반만 보면 막히지 않는다
+    write_json(w / "dawoni" / "classes.json", {"classes": [{"id": CLS}, {"id": "나반"}]})
+    write_json(w / "dawoni" / "students" / "나반" / "01.json", {"class": "나반", "no": 1, "name": "x", "status": "read", "cells": {}})
+    assert any("채점 전" in e for e in check_mod.check(w)[0])
+    assert not any("채점 전" in e for e in check_mod.check(w, only=[CLS])[0])

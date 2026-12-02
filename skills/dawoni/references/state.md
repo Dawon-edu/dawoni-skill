@@ -1,25 +1,35 @@
 # 작업 폴더의 상태 파일
 
-읽는 때: 판독·채점 결과를 파일로 남기거나 읽을 때(3~8단계). 검사는 `scripts/check.py`, 쓰는 스크립트는 `marked_pdf.py`·`scores_xlsx.py`.
+읽는 때: 판독·채점 결과를 파일로 남기거나 읽을 때. 검사는 `scripts/check.py`, 쓰는 스크립트는 `marked_pdf.py`·`scores_xlsx.py`.
 키 이름은 영어 소문자, 사람이 메모장으로 고칠 수 있게 단순하다. 이 단계의 스크립트는 **이 파일들만** 읽는다.
 
 ```
-<작업 폴더>/
-  입력/                       강사가 넣은 스캔 PDF 등 (그대로 둔다)
-  dawoni/
+<강사가 고른 폴더>/<시험명>/       ← 이것이 "시험 폴더" = 작업 폴더 (시험 하나 = 폴더 하나)
+  1_시험지/                   시험지(해설 포함) · 빈 답안지 — 강사가 넣는다 (그대로 둔다)
+  2_답안지/                   반별 손글씨 스캔 PDF(파일 이름은 반의 단서, 한 반이 여러 파일이어도 됨) + 반 명단(엑셀·CSV·사진) — 강사가 넣는다 (그대로 둔다)
+  채점 답안지/                반별 빨간 글씨 PDF <반>_채점답안지.pdf — 만든다
+  <시험명>.xlsx               점수표 — 만든다
+  확인할_것.pdf               강사에게 물을 것이 있을 때만 — 만든다
+  dawoni/                     상태 파일 (강사가 열 필요 없음)
+    status.json · prepare.json  `dawoni.py status`·`prepare`가 쓰는 요약 (다음에 할 일, 준비 결과)
+    classify.json             폴더 분류 결과 (파일마다 사실과 제안)
     exam.json                 시험 제목, 문항 → 채점 칸(배점, 점수 칸 band)
     rubric.json               3단계: 칸마다 정답·부분 점수 기준 + 강사에게 물은 것과 답
     doc/시험지/               3단계: read_doc.py가 읽은 것 (text.md · images/ · meta.json · converted.hwpx)
-    classes.json              반 목록과 순서 (= 엑셀 시트 순서)
+    roster/<반>.csv           roster.py가 정리한 반 명단 (번호,이름) + report.json
+    classes.json              반 목록과 순서 (= 엑셀 시트 순서) · 반마다 스캔 파일
+    scans/<반>.pdf            한 반을 여러 파일로 나눠 스캔했을 때 이어 붙인 것
     students/<반>/<번호:02d>.json   학생 한 명
-    pages/<스캔 이름>/        1단계: 쪽 그림 + pages.json + layout_pages.json (scripts/README.md)
-    pages/양식/               4단계: 빈 답안지(또는 학생 답안지를 겹쳐 만든 빈 양식 그림) + labels.json·labels.png(칸 머리 글)
+    pages/<반>/               1단계: 쪽 그림 + pages.json + layout_pages.json + students.json (scripts/README.md)
+    pages/양식/ 또는 빈답안지/  4단계: 빈 양식 그림 + labels.json·labels.png(칸 머리 글)
     layout.json              1단계·4단계: 시험 양식 (양식 우선 — 빈 양식으로 한 번 정하고 모든 반의 쪽을 그 틀에 맞춘다)
     views/<반>/NNN_cells.jpg  4단계: 학생 한 명의 판독용 그림 + NNN_views.json (NNN = 스캔에서 몇 번째 학생)
     transcripts/<반>/NNN.json 4단계: 서브에이전트가 쓴 판독문 → merge_transcripts.py가 학생 파일의 transcript로 합친다
-    ask.json · ask/            4단계: 강사에게 물을 것 목록과 그림 조각 (아래)
-  결과/
-    <반>_채점답안지.pdf   점수표.xlsx
+    batches/read.json · grade.json   서브에이전트에게 맡길 묶음 목록 (read-prep·grade-prep가 씀)
+    grade_in/<반>/ · grades/<반>/    채점 묶음 글(서브에이전트가 읽음) · 채점 결과(서브에이전트가 씀)
+    ask.json · ask/            물을 것 목록과 그림 조각 (아래)
+    review.json · 검토필요.md  finish가 만드는 검토 필요 목록
+    logs/                     명령마다 출력 기록
 ```
 
 ## exam.json
@@ -59,14 +69,17 @@
 
 ## classes.json
 
-`{"classes": [{"id": "1반"}, {"id": "2반"}, …]}` — `id`는 엑셀 시트 이름(31자 이하, `[]:*?/\` 금지). 이 차례가 시트 차례.
+`{"classes": [{"id": "ABC1-B", "name": "ABC1-B", "scans": ["a1b.pdf"], "scan": "2_답안지/a1b.pdf", "how": {"a1b.pdf": "짐작"}}, …]}` — `id`는 엑셀 시트 이름(31자 이하, `[]:*?/\` 금지). 이 차례가 시트 차례(명단에 나온 차례).
+- **반 이름은 명단의 반 이름**(2026-12-03 사용자). 스캔 파일 이름은 단서다: `dawoni.py prepare`가 `roster.py --suggest-scans`의 제안으로 잇고(`dawoni/roster/class_map.json` — 명단의 반 이름 목록과 파일마다 `확실`·`짐작`·`모름`), AI가 정한 것은 `--map "파일=반 이름"`(`how`: `정함` — 다음 `prepare`에서도 지킨다). 명단이 없거나 맞는 반이 없으면 파일 이름이 `id`(`how`: `파일 이름`·`모름`).
+- `scans`: 그 반의 스캔 파일(`2_답안지/` 안 이름). 둘 이상이면 이어 붙인 `dawoni/scans/<반>.pdf`가 `scan`이고(원본은 그대로), 쪽 그림·학생 파일의 `scan.file`·채점 답안지는 `scan`을 쓴다.
+- `init_students.py`는 없는 반만 `{"id"}`로 더한다(옛 모양 — `id`만 있어도 읽는다).
 
 ## students/<반>/<번호:02d>.json
 
 ```json
 {"class": "1반", "no": 3, "name": "홍길동", "name_confirmed": true,
  "status": "graded",
- "scan": {"file": "입력/1반 답안지.pdf", "pages_dir": "dawoni/pages/1반 답안지", "pages": [5, 6]},
+ "scan": {"file": "2_답안지/1반.pdf", "pages_dir": "dawoni/pages/1반", "pages": [5, 6]},
  "note": "비고에 쓸 말",
  "cells": {"1-(1)": {"score": 4, "reason": "정답", "memo": "", "review": false, "review_reason": ""}},
  "transcript": {}}

@@ -261,9 +261,9 @@ def main(argv=None):
         pass
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("work", help="작업 폴더(dawoni/ 가 들어 있는 곳)")
-    ap.add_argument("-o", "--out", help="결과 엑셀 (기본: <작업 폴더>/결과/점수표.xlsx)")
+    ap.add_argument("-o", "--out", help="결과 엑셀 (기본: <작업 폴더>/<시험명>.xlsx — 폴더 이름이 시험명)")
     a = ap.parse_args(argv)
-    return build(a.work, a.out or str(Path(a.work) / "결과" / "점수표.xlsx"))
+    return build(a.work, a.out or str(Path(a.work).resolve() / f"{Path(a.work).resolve().name}.xlsx"))
 
 
 if __name__ == "__main__":

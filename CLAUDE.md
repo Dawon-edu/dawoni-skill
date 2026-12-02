@@ -63,23 +63,18 @@ skills/dawoni/assets/             (지금은 비어 있음 — 글꼴은 넣지 
 
 ## 작업 폴더에 상태를 파일로
 
-강사가 고른 작업 폴더(시험 하나 = 폴더 하나)에 단계마다 결과를 남긴다. 세션이 끊겨도 이어지고, 강사가 고친
+강사가 고른 폴더 안의 시험 폴더(시험 하나 = 폴더 하나)에 단계마다 결과를 남긴다. 큰 명령 `dawoni.py status|prepare|read-prep|grade-prep|finish|fix`가 낱개 스크립트를 묶는다(scripts/README.md). 세션이 끊겨도 이어지고, 강사가 고친
 학생·문항만 다시 채점한다. 모양은 [skills/dawoni/references/state.md](skills/dawoni/references/state.md)로 정했다(2단계). 아래는 큰 그림.
 
 ```
-<작업 폴더>/
-  입력/               강사가 넣은 시험지·해설지·명단·답안지 스캔 (그대로 둔다)
-  dawoni/
-    exam.json         문항 → 소문항 → 칸, 배점
-    rubric.json       칸마다 부분 점수 기준 + 강사에게 물은 것과 답
-    layout.json       답안지 양식의 칸 좌표 (스크립트가 씀)
-    pages/            쪽 그림
-    students/<반>/<번호>.json   학생마다: 이름(확인 여부), 칸별 판독문, 칸별 점수·이유, 검토 필요
-    ask/              확인할 것 (번호 붙인 확대 그림) + 강사의 답
-  결과/
-    <반>_채점답안지.pdf
-    점수표.xlsx
-    확인할_것.pdf
+<강사가 고른 폴더>/<시험명>/     (시험 하나 = 폴더 하나 = 작업 폴더)
+  1_시험지/           시험지(해설 포함)·빈 답안지 (강사가 넣음, 그대로 둔다)
+  2_답안지/           반별 스캔 PDF + 반 명단 (강사가 넣음, 그대로 둔다). 반 이름은 명단의 것 — 스캔 파일 이름은 단서
+  채점 답안지/        <반>_채점답안지.pdf
+  <시험명>.xlsx       점수표
+  확인할_것.pdf       물을 것이 있을 때만
+  dawoni/             상태 파일: exam.json · rubric.json · layout.json · roster/ · pages/ · students/<반>/<번호>.json ·
+                      transcripts/ · grades/ · ask.json · batches/ · status.json …  (자세히는 state.md)
 ```
 
 - 단계를 시작할 때 이 파일들을 먼저 읽어 어디까지 했는지 본다. 있는 결과는 다시 만들지 않는다.

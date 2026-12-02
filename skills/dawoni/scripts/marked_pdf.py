@@ -386,7 +386,7 @@ class Marker:
 
 def build(work, cls, font, out_path, only=None, report_path=None, quiet=False, marks=True):
     work = Path(work)
-    errors, warnings, stats = check(work)
+    errors, warnings, stats = check(work, only=[cls])
     if errors:
         check_report(errors, warnings, stats, quiet=True)
         print("상태 파일에 오류가 있어 PDF를 만들지 않았습니다.")
@@ -537,11 +537,11 @@ def main(argv=None):
     ap.add_argument("--class", dest="cls", required=True, help="반 ID (엑셀 시트 이름과 같음)")
     ap.add_argument("--font", default="auto", help="auto(기본: PC에 깔린 한글 글꼴) · builtin(pymupdf 내장) · 글꼴 파일 경로")
     ap.add_argument("--no-marks", action="store_true", help="동그라미·빗금·세모를 그리지 않는다")
-    ap.add_argument("-o", "--out", help="결과 PDF (기본: <작업 폴더>/결과/<반>_채점답안지.pdf)")
+    ap.add_argument("-o", "--out", help="결과 PDF (기본: <작업 폴더>/채점 답안지/<반>_채점답안지.pdf)")
     ap.add_argument("--students", help="이 번호만(쉼표) — 견본용")
     ap.add_argument("--report", help="글씨 자리 보고 JSON")
     a = ap.parse_args(argv)
-    out = a.out or str(Path(a.work) / "결과" / f"{a.cls}_채점답안지.pdf")
+    out = a.out or str(Path(a.work) / "채점 답안지" / f"{a.cls}_채점답안지.pdf")
     only = {int(x) for x in a.students.split(",")} if a.students else None
     return build(a.work, a.cls, a.font, out, only, a.report, marks=not a.no_marks)
 

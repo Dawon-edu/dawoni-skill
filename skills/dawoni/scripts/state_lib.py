@@ -98,3 +98,27 @@ def fmt_num(v):
     if isinstance(v, float) and v == int(v):
         v = int(v)
     return str(v)
+
+
+def cell_display(item, cell):
+    """채점 칸 → 강사가 알아볼 이름: 문항 이름 + 칸 표시 ("3번 (2) 결과1"). 파일 이름·칸 id를 보이지 않는다."""
+    label = str(cell.get("label") or cell["id"]).replace("\n", " ").strip()
+    iid = str(item.get("id", ""))
+    if iid and label.startswith(iid + "-"):
+        label = label[len(iid) + 1:]
+    name = str(item.get("name") or f"{iid}번")
+    return f"{name} {label}".strip()
+
+
+def display_names(work):
+    """exam.json → {채점 칸 id: 표시, band: 표시}. exam.json이 없으면 빈 사전."""
+    p = dawoni_dir(work) / "exam.json"
+    names = {}
+    if p.exists():
+        for it in read_json(p).get("items", []):
+            for c in it.get("cells", []):
+                d = cell_display(it, c)
+                names[c["id"]] = d
+                if c.get("band"):
+                    names[c["band"]] = d
+    return names
