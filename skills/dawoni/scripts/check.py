@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -239,6 +240,18 @@ def check_students(work, exam, classes, errors, warnings):
                     stats["review"] += 1
                     if not c.get("review_reason"):
                         warnings.append(f"{where}: 칸 '{cid}'가 검토 필요인데 까닭(review_reason)이 없습니다.")
+                    elif "형식만 틀림" in c["review_reason"]:
+                        m = re.search(r"봐주면\s*(\d+(?:\.\d+)?)\s*점", c["review_reason"])
+                        if not m:
+                            warnings.append(f"{where}: 칸 '{cid}'의 '형식만 틀림'에 봐줬을 때의 점수('봐주면 n점')가 없습니다.")
+                        elif not (v < float(m.group(1)) <= pts):
+                            warnings.append(f"{where}: 칸 '{cid}'의 '형식만 틀림' 봐주면 {m.group(1)}점이 지금 점수 {v}보다 크고 배점 {pts} 이하가 아닙니다.")
+                if c.get("by") not in (None, "AI", "강사"):
+                    warnings.append(f"{where}: 칸 '{cid}'의 by는 AI 또는 강사여야 합니다({c.get('by')!r}).")
+                if c.get("by") == "강사" and c.get("ai_score") is None:
+                    warnings.append(f"{where}: 강사가 고친 칸 '{cid}'에 AI 점수(ai_score)가 남아 있지 않습니다.")
+                if c.get("rescore"):
+                    warnings.append(f"{where}: 칸 '{cid}'는 다시 채점할 칸으로 표시돼 있습니다(rescore) — 채점 뒤 결과물을 만드세요.")
                 if len(str(c.get("reason") or "")) > MAX_REASON:
                     warnings.append(f"{where}: 칸 '{cid}'의 이유가 {MAX_REASON}자보다 깁니다(빨간 글씨는 짧은 말).")
     return stats

@@ -58,6 +58,8 @@ uv run names_sheet.py dawoni/pages/<반> -o dawoni/ask/<반>                    
 uv run init_students.py <작업 폴더> --class <반> --names …/names_result.json --roster 명단.csv --pages-dir dawoni/pages/<반>   # 이름 결과 → 학생 상태 파일
 uv run answer_views.py dawoni/pages/<반> --student N -o dawoni/views/<반> --labels dawoni/pages/양식/labels.json   # 학생 한 명의 판독용 그림(칸 모음) + 빈 칸 목록
 uv run merge_transcripts.py <작업 폴더> --class <반>                            # transcripts/<반>/NNN.json → 학생 파일의 transcript
+uv run grade_pack.py <작업 폴더> --class <반> [--students 1,3] [--cells 2-A] [--only-needed] -o 묶음.md   # 채점 서브에이전트에게 줄 묶음 글(루브릭 + 판독문)
+uv run merge_grades.py <작업 폴더> --class <반> [--teacher 번호,칸,점수,이유] [--rescore 번호,칸]        # grades/<반>/*.json → 학생 파일의 cells(검사 포함)
 uv run make_asks.py   <작업 폴더>                                               # 물을 것(이름 미확정·[판독불가]) → dawoni/ask.json + 그림 조각
 uv run ask_sheet.py   dawoni/ask.json -o 확인할_것.pdf                          # 번호 붙은 확대 그림 한 장(PDF)
 uv run check.py       <작업 폴더> --transcript                                  # 판독 단계 검사
@@ -67,6 +69,8 @@ uv run check.py       <작업 폴더> --transcript                              
 | `blank_form.py` | 답안 쪽은 표의 바깥 틀로, 표지는 점수 칸으로 맞춰 겹쳐 손글씨를 지운 빈 양식 그림(중앙값). 15장보다 적으면 "주의"(손글씨가 옅게 남음) |
 | `form_labels.py` | 양식 그림에서 칸마다 인쇄된 머리 글의 자리와 조각 모음 |
 | `names_sheet.py` | 표지 성명 칸(+`--with-class` 반명 칸)을 번호 붙여 한두 장에 모은 그림(`--width`·`--per-sheet`·`--cols`) |
+| `grade_pack.py` | 채점 묶음 글: 칸마다 정답·기준·인정·흔한 오답·규칙·강사의 답 + 학생마다 판독문·짐작으로 읽은 자리·그림 쪽 번호. 빈 칸은 "자동 0점"으로 따로, 판독문이 빈데 빈 칸 판정에 없는 칸은 "그림 확인". `--only-needed`는 점수 없는 칸·`rescore` 칸만 |
+| `merge_grades.py` | 채점 결과 합치기·검사(점수 범위·0.5 단위, 루브릭에 없는 점수는 검토 필요로, 만점 이유 지움, 빈 칸 자동 0점, 점수 칸 이름(band)도 받음, 다시 채점하면 앞 `ask` 지움). `by: 강사` 칸은 안 덮음. `--teacher`(AI 점수는 `ai_score`에 남김), `--rescore` |
 | `answer_views.py` | 학생 한 명의 판독용 그림: `--mode cells`(기본, 칸을 칸 id와 함께 모음·빈 칸은 뺌) / `page`(답안 쪽 전체 축소). `--width`. 그림은 대비 보정(옅은 글씨를 진하게, `--no-enhance`로 끔) — 빈 칸 판정은 원본으로. 답안 쪽이 둘 이상이면 첫 쪽만 그리고 "주의"(`extra_answer_pages`) |
 | `init_students.py` | 이름 판독 결과 + 명단 → 학생 파일. 명단에 하나뿐인 이름만 확정, 아니면 번호 900+학생 번호·`name_confirmed false` |
 | `merge_transcripts.py` | 서브에이전트가 쓴 판독문을 학생 파일에 합치고 검사(강사가 고친 칸은 덮어쓰지 않음) |
