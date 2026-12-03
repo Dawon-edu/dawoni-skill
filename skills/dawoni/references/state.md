@@ -27,6 +27,7 @@
     transcripts/<반>/NNN.json 4단계: 서브에이전트가 쓴 판독문 → merge_transcripts.py가 학생 파일의 transcript로 합친다
     batches/read.json · grade.json   서브에이전트에게 맡길 묶음 목록 (read-prep·grade-prep가 씀)
     grade_in/<반>/ · grades/<반>/    채점 묶음 글(서브에이전트가 읽음) · 채점 결과(서브에이전트가 씀)
+    cases.json                       유형 목록(cases.py — 8단계)
     ask.json · ask/            물을 것 목록과 그림 조각 (아래)
     review.json · 검토필요.md  finish가 만드는 검토 필요 목록
     logs/                     명령마다 출력 기록
@@ -62,7 +63,7 @@
  "asked": [{"id": "Q1", "cell": "2-A", "question": "…", "recommend": "…", "answer": "강사의 답(없으면 비움)"}]}
 ```
 - `cells`의 키 = exam.json의 칸 id(모든 칸에 있어야 한다). `source`: `해설지` 또는 `AI 풀이`(후자는 강사가 확인하면 `confirmed: true`).
-- `criteria`: 비면 안 된다. `points` 합 = 그 칸의 배점(0.5 단위). `no_partial`이면 기준 하나. `levels`는 "셋 중 하나" 식 단계(점수 ≤ `points`).
+- `criteria`: 비면 안 된다. `points` 합 = 그 칸의 배점(0.5 단위). `no_partial`이면 기준 하나. `count_by_sign: true`는 정답이 `㉠ (-), ㉡ (+)`처럼 기호·부호 쌍 목록인 칸 — 점수를 스크립트(`answer_check.py`)가 부호를 하나씩 세어 정한다(기준은 같은 배점 여러 개). `levels`는 "셋 중 하나" 식 단계(점수 ≤ `points`).
   `lost_reason`은 이 기준을 못 얻었을 때의 빨간 글씨 문구(학생이 읽는 말, 30자 이하 — 기준 ID를 쓰지 않는다).
 - `asked`: 강사에게 한 물음과 답. `cell`은 칸 id 또는 `all`. 5단계 채점이 `criteria`·`common_wrong`·`rules`를 읽는다.
 - 모르는 키는 무시한다. 검사: `scripts/check.py <작업 폴더> --rubric`.
@@ -126,3 +127,8 @@
 ## 검사 (`check.py`)
 
 (판독 단계는 `check.py --transcript`: layout.json의 칸 id · 판독문 모양·빠진 칸 · 이름·번호 · ask.json 모양.) 모르는 칸 ID · 배점 초과·음수 · 점수 누락 · 같은 반 같은 번호 · 문항·칸·band ID 중복 · `total` ≠ 배점 합 · 미응시인데 점수 · 시트 이름 · `scan.pages` 모양 · (rubric.json이 있으면) 루브릭 없는 칸·모르는 칸·빈 기준·기준 점수 합 ≠ 배점·기준 ID 중복. 오류면 PDF·엑셀을 만들지 않는다(종료 코드 1).
+
+## 8단계 — 유형 목록·기호 개수 (서술 칸 두 번 채점은 실측 뒤 뺐다)
+- 학생 파일의 `cells[칸]`에 채점이 붙인 `type`(유형 말, grade.md 2절).
+- `answer_check.py`(`count_by_sign` 칸): `counted`(예 `부호 2/3`), 점수를 덮었으면 `reason`도.
+- `cases.json`: `{"cases": [{"cell", "type", "score", "points", "count", "teacher", "new", "scores": {"점수": 수}}]}` — `cases.py`/`dawoni cases`가 모은다. 같은 (칸, 유형)의 점수는 많은 쪽(같으면 높은 쪽)으로 맞추고(강사 칸은 빼고) 고친 학생 칸에 `type_from`(원래 점수). `teacher: true`는 강사가 `fix --case`로 정한 유형(그 유형의 모든 칸이 `by: 강사`). `finish`가 합치기 뒤에 `cases.py --apply`로 다시 맞춘다. `check.py`는 모르는 칸·배점 밖 점수를 알린다.

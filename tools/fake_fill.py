@@ -96,9 +96,10 @@ def main() -> int:
         for no in bt["students"]:
             for i, b in enumerate(bands):
                 sc = 2 if (no + i) % 3 else 1
-                out.append({"student": no, "cell": b["id"], "score": sc, "reason": "" if sc == 2 else "계산 실수",
+                out.append({"student": no, "cell": b["id"], "score": sc, "reason": "" if sc == 2 else "계산 실수", **({"type": "가짜 유형"} if sc == 1 and (no + i) % 2 else {}),
                             "review": (no + i) % 5 == 0, "review_reason": "엄격함을 가르는 답" if (no + i) % 5 == 0 else ""})
         wj(exam / bt["out"], {"items": out})
+    run(exam, "cases", ".")
     run(exam, "finish", ".")
     print(f"\n끝: '{exam / '채점 답안지'}' 폴더와 '{exam.name}.xlsx'를 열어 보세요.")
     return 0

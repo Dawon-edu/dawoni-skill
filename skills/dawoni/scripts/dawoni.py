@@ -523,6 +523,8 @@ def cmd_finish(a):
     for c in classes:
         if (ctx.d / "grades" / c).exists():
             ctx.sh("merge_grades.py", ".", "--class", c)
+    if (ctx.d / "cases.json").exists():
+        ctx.sh("cases.py", ".", "--apply")
     ctx.sh("answer_check.py", ".")
     rc, out = ctx.sh("check.py", ".", check=False)
     # 첫 반 뒤의 중간 초안(SKILL.md 4단계): 다른 반이 아직 판독만 끝났으면 채점이 끝난 반만 만든다.
@@ -643,6 +645,14 @@ def cmd_status(a):
     else:
         nxt = "끝 — 최종본. 고칠 것이 있으면 fix"
     st["next"] = nxt
+    # 나머지 반을 한꺼번에 시작하기 전 사용량 안내(8단계): 반이 셋 이상이면 첫 반(채점이 끝난 반 중 첫째, 없으면 첫째)의 몇 배인지
+    if len(cls) >= 3:
+        first = next((c for c in cls if c["graded"]), cls[0])
+        rest = [c for c in cls if c is not first and c["graded"] < c["scan_students"]]
+        base = first["graded"] or first["scan_students"] or 1
+        rest_n = sum(c["scan_students"] for c in rest)
+        if rest:
+            st["usage"] = {"first_class": first["id"], "first_students": base, "rest_classes": len(rest), "rest_students": rest_n, "times": round(rest_n / base, 1)}
     ctx.wj("status.json", st)
     print(f"시험 '{exam.name}': 입력 — 시험지 {len(inp['시험지'])}개, 답안지 스캔 {len(inp['답안지 스캔'])}개, 명단 {len(inp['명단'])}개"
           + (f", 폴더 밖 파일 {len(loose)}개" if loose else ""))
@@ -652,6 +662,9 @@ def cmd_status(a):
               + (f" · 이름 미확정 {c['name_unconfirmed']}" if c["name_unconfirmed"] else "") + ("" if c["roster"] else " · 명단 없음"))
     print(f"  물을 것 {st['asks_open']}개 · 결과: 점수표 {'있음' if st['outputs']['xlsx'] else '없음'}, 채점 답안지 PDF {len(st['outputs']['pdfs'])}개")
     print(f"  다음: {nxt}")
+    if st.get("usage"):
+        u = st["usage"]
+        print(f"  사용량 안내: 첫 반({u['first_class']}) 학생 {u['first_students']}명, 남은 {u['rest_classes']}개 반 학생 {u['rest_students']}명 → 나머지를 한꺼번에 하면 첫 반의 약 {u['times']:g}배가 듭니다(SKILL.md 4절의 말을 시작 전에 한 번)")
     return 0
 
 
@@ -666,17 +679,23 @@ def preview(ctx, full):
             continue
         studs = {s.get("no"): s for s in students_of(ctx, cls)}
         files = {s.get("no"): ctx.d / "students" / cls / f"{s.get('no'):02d}.json" for s in studs.values()}
-        newest = {}
-        for g in sorted(gdir.glob("*.json"), key=lambda q: q.stat().st_mtime):
-            for it in json.loads(g.read_text(encoding="utf-8")).get("items", []):
-                newest[(it.get("student"), it.get("cell"))] = (it, g.stat().st_mtime)
+        def newest_of(d):
+            out = {}
+            for g in sorted(d.glob("*.json"), key=lambda q: q.stat().st_mtime) if d.exists() else []:
+                for it in json.loads(g.read_text(encoding="utf-8")).get("items", []):
+                    out[(it.get("student"), it.get("cell"))] = (it, g.stat().st_mtime)
+            return out
+        newest = newest_of(gdir)
         moves = {}
         for (no, cid), (it, mt) in newest.items():
             s = studs.get(no)
             c = ((s or {}).get("cells") or {}).get(cid) or {}
-            if not c.get("rescore") or mt <= files[no].stat().st_mtime or it.get("score") == c.get("score"):
+            if not c.get("rescore") or no not in files or mt <= files[no].stat().st_mtime:
                 continue
-            key = (cid, c.get("score"), it.get("score"))
+            new = it.get("score")
+            if new == c.get("score"):
+                continue
+            key = (cid, c.get("score"), new)
             moves.setdefault(key, []).append(s.get("name") or f"{no}번")
             total += 1
         for (cid, old, new), who in sorted(moves.items(), key=lambda kv: (kv[0][0], str(kv[0][1]), str(kv[0][2]))):
@@ -687,8 +706,80 @@ def preview(ctx, full):
     return 0
 
 
+def cmd_cases(a):
+    """유형 목록(dawoni/cases.json)을 모으고 같은 유형의 점수를 맞춘다. 강사에게 알릴 표를 출력한다. 첫 반 채점·합치기 뒤에."""
+    ctx = Ctx(a.folder)
+    for c in classes_of(ctx):
+        if (ctx.d / "grades" / c).exists():
+            ctx.sh("merge_grades.py", ".", "--class", c)
+    _, out = ctx.sh("cases.py", ".")
+    print(out)
+    print("강사에게 묻지 않고 알린다: 문항별 표 '유형 · 준 점수/배점 · 몇 칸'. 뒤집을 것이 있다고 하면 `fix . --case \"칸;유형;점수\"`")
+    return 0
+
+
+RESERVE = 10.0   # 한도의 10%는 남겨 둔다(결과물 만들기·고치기·어림 오차)
+
+
+def usage_plan(cost_per_student, left, rest, reserve=RESERVE):
+    """나머지 반(순서대로 [(반, 학생 수)])을 한도 안에서 몇 개 할 수 있나. 계산은 여기서 — AI가 하지 않는다.
+    → {"fit": 한도 안에 드는 반 수, "fit_classes": [...], "fit_cost": 그 합(%), "all_cost": 전부(%), "one_cost": 첫 나머지 반 하나(%)}"""
+    budget = max(left - reserve, 0.0)
+    fit, used = [], 0.0
+    for c, n in rest:
+        cost = cost_per_student * n
+        if used + cost > budget + 1e-9:
+            break
+        fit.append(c)
+        used += cost
+    return {"fit": len(fit), "fit_classes": fit, "fit_cost": round(used, 1), "budget": round(budget, 1),
+            "all_cost": round(sum(cost_per_student * n for _, n in rest), 1),
+            "one_cost": round(cost_per_student * rest[0][1], 1) if rest else 0.0}
+
+
+def cmd_usage(a):
+    """나머지 반을 한꺼번에 시작하기 전에: 5시간 사용량으로 한 번에 몇 반까지 할 수 있나(SKILL.md 4절).
+    --used-now 지금 5시간 사용량 %(강사가 읽어 준 값) · --first-used 첫 반이 쓴 %p(첫 반 시작 전·후 차이). 없으면 학생 수 비례 어림만."""
+    ctx = Ctx(a.folder)
+    cls = []
+    for c in classes_of(ctx):
+        studs = students_of(ctx, c)
+        sj = ctx.rj(f"pages/{c}/students.json", {}).get("students", [])
+        cls.append({"id": c, "n": len(sj) or len(studs), "graded": sum(1 for s in studs if s.get("status") == "graded")})
+    first = next((c for c in cls if c["graded"]), None)
+    if first is None:
+        print("아직 채점이 끝난 반이 없습니다 — 첫 반을 마친 뒤에 돌립니다")
+        return 0
+    rest = [(c["id"], c["n"]) for c in cls if c is not first and c["graded"] < c["n"]]
+    if not rest:
+        print("남은 반이 없습니다 — 사용량을 물을 필요가 없습니다")
+        return 0
+    base = first["graded"] or first["n"] or 1
+    out = {"first_class": first["id"], "first_students": base, "rest": [{"class": c, "students": n} for c, n in rest],
+           "times": round(sum(n for _, n in rest) / base, 1)}
+    print(f"첫 반 {base}명, 남은 {len(rest)}개 반 {sum(n for _, n in rest)}명 → 첫 반의 약 {out['times']:g}배")
+    if a.first_used is None:
+        print("  첫 반이 쓴 사용량(%p)을 모르면 배수 어림만 말한다 — 강사가 시작 전·후의 5시간 사용량을 알려 주면 `--first-used <쓴 %p> --used-now <지금 %>`로 다시 돌린다(되풀이해 묻지 않는다)")
+    elif a.used_now is None:
+        print("  --used-now(지금 5시간 사용량 %)가 필요합니다")
+    else:
+        per = a.first_used / base
+        left = 100.0 - a.used_now
+        out.update(usage_plan(per, left, rest))
+        out.update({"first_used": a.first_used, "used_now": a.used_now, "left": round(left, 1)})
+        print(f"  첫 반이 쓴 약 {a.first_used:g}%p(한 명 약 {per:.2f}%p), 지금 남은 약 {left:g}% (한도의 {RESERVE:g}%는 남겨 둠)")
+        print(f"  권장: {out['fit']}개 반 먼저 {out['fit_classes']} — 남은 사용량의 약 {out['fit_cost']}%p")
+        print(f"  전부: 약 {out['all_cost']}%p{' — 모자라면 중간에 끊길 수 있음(이어서 해 줘로 이어 하기)' if out['all_cost'] > out['budget'] else ''} · 한 반만: 약 {out['one_cost']}%p")
+    ctx.wj("usage.json", out)
+    return 0
+
+
 def cmd_fix(a):
     ctx = Ctx(a.folder)
+    if a.case:
+        _, out = ctx.sh("cases.py", ".", "--set", a.case, *(["--dry"] if a.preview else []))
+        print(out)
+        return 0
     if (a.teacher or a.rescore) and not a.cls:
         sys.exit("--class 반 이 필요합니다")
     exam = ctx.rj("exam.json", {})
@@ -744,22 +835,25 @@ def cmd_fix(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["status", "prepare", "read-prep", "read-check", "grade-prep", "finish", "fix"])
+    ap.add_argument("command", choices=["status", "prepare", "read-prep", "read-check", "grade-prep", "cases", "usage", "finish", "fix"])
     ap.add_argument("folder", help="시험 폴더(<시험명>/ — 안에 1_시험지·2_답안지가 있다)")
     ap.add_argument("--force", action="store_true", help="있는 결과도 다시 만든다")
     ap.add_argument("--organize", action="store_true", help="prepare: 폴더 밖의 파일을 옮긴다")
     ap.add_argument("--set", action="append", default=[], help="prepare: 파일이름=분류")
     ap.add_argument("--map", action="append", default=[], help="prepare: 스캔 파일이름=반 이름 (명단의 반 이름으로 잇기를 정함)")
+    ap.add_argument("--used-now", type=float, help="usage: 지금 5시간 사용량 퍼센트(강사가 읽어 준 값)")
+    ap.add_argument("--first-used", type=float, help="usage: 첫 반이 쓴 사용량 퍼센트포인트")
     ap.add_argument("--class", dest="cls")
     ap.add_argument("--teacher")
     ap.add_argument("--rescore")
     ap.add_argument("--accept-rest", action="store_true", help="fix: 검토 필요로 남은 칸을 모두 지금 점수 그대로 확정(--class 없으면 모든 반)")
+    ap.add_argument("--case", help='fix: 유형의 점수를 강사가 정한다 — "칸;유형;점수" (그 유형의 모든 칸이 바뀐다. --preview를 같이 주면 세기만)')
     ap.add_argument("--preview", action="store_true", help="fix: 다시 채점한 점수를 합치기 전에 바뀔 것만 센다")
     ap.add_argument("--rescore-cell", help="fix: 규칙이 바뀐 칸 — 그 칸이 만점이 아닌 학생(강사가 정한 칸 제외)을 다시 채점하도록 표시")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    fn = {"status": cmd_status, "prepare": cmd_prepare, "read-prep": cmd_read_prep, "read-check": cmd_read_check, "grade-prep": cmd_grade_prep, "finish": cmd_finish, "fix": cmd_fix}[a.command]
+    fn = {"status": cmd_status, "prepare": cmd_prepare, "read-prep": cmd_read_prep, "read-check": cmd_read_check, "grade-prep": cmd_grade_prep, "cases": cmd_cases, "usage": cmd_usage, "finish": cmd_finish, "fix": cmd_fix}[a.command]
     sys.exit(fn(a))
 
 

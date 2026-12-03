@@ -50,20 +50,10 @@ def is_full(score, points):
     return abs(score - points) < 1e-9
 
 
-def merge(work, cls):
-    work = Path(work)
-    exam = load_exam(work)
-    cells = {c["id"]: c for c in exam["cells"]}
-    rub = read_json(dawoni_dir(work) / "rubric.json")
-    ids_all = layout_answer_ids(work)
-    studs = load_students(work, cls)
-    by_no = {s["no"]: s for s in studs}
-    rep = {"class": cls, "items": 0, "dup": 0, "blank_auto": 0, "rejected": [], "off_rubric": [], "no_reason": [], "long_reason": [], "asked": 0,
-           "graded": 0, "incomplete": [], "kept_teacher": 0, "stale": 0}
-    band_alias = {c["band"]: c["id"] for c in exam["cells"] if c.get("band") and c["band"] != c["id"]}
+def load_items(gdir, rep, cells, band_alias):
+    """gdir 아래 json들의 항목을 (학생, 칸) → 항목으로. 나중에 쓴 파일이 이긴다."""
     items = {}
     bad = set()
-    gdir = dawoni_dir(work) / "grades" / cls
     # 오래된 파일부터 — 같은 학생·칸이 여러 파일에 있으면 **나중에 쓴 파일**이 이긴다(다시 채점한 묶음이 앞 묶음을 덮는다). 이름 순이 아니다.
     files = sorted(gdir.glob("*.json"), key=lambda f: (f.stat().st_mtime, f.name)) if gdir.exists() else []
     for f in files:
@@ -92,6 +82,21 @@ def merge(work, cls):
             items[key] = dict(it, _mtime=f.stat().st_mtime)
     for key in bad:
         items.pop(key, None)
+    return items
+
+
+def merge(work, cls):
+    work = Path(work)
+    exam = load_exam(work)
+    cells = {c["id"]: c for c in exam["cells"]}
+    rub = read_json(dawoni_dir(work) / "rubric.json")
+    ids_all = layout_answer_ids(work)
+    studs = load_students(work, cls)
+    by_no = {s["no"]: s for s in studs}
+    rep = {"class": cls, "items": 0, "dup": 0, "blank_auto": 0, "rejected": [], "off_rubric": [], "no_reason": [], "long_reason": [], "asked": 0,
+           "graded": 0, "incomplete": [], "kept_teacher": 0, "stale": 0}
+    band_alias = {c["band"]: c["id"] for c in exam["cells"] if c.get("band") and c["band"] != c["id"]}
+    items = load_items(dawoni_dir(work) / "grades" / cls, rep, cells, band_alias)
     # 빈 칸 자동 0점
     for s in studs:
         if s.get("status") == "absent":
@@ -132,6 +137,8 @@ def merge(work, cls):
             rec["review"] = True
             rec["review_reason"] = (rec["review_reason"] + ", " if rec["review_reason"] else "") + "루브릭에 없는 점수"
             rep["off_rubric"].append(f"{no}:{cid}={sc}")
+        if it.get("type"):
+            rec["type"] = " ".join(str(it["type"]).split())
         for a in answer_ids(c, ids_all):                       # 다시 채점하면 앞 채점이 단 물음은 지운다
             if a in (s.get("transcript") or {}):
                 s["transcript"][a].pop("ask", None)

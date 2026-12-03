@@ -9,6 +9,7 @@
  내용: 칸마다 정답·기준·인정 표현·흔한 오답·규칙(rubric.json) + 학생마다 판독문(transcript, 칸 id는 답안 칸 `3-1#2`)·uncertain.
  빈 칸(views의 blank 목록에 든 칸 = 글씨 없음)은 채점 대상에서 빼고 "자동 0점"으로 적는다 — merge_grades.py가 0점·'무응답'을 직접 넣는다.
  판독문이 빈 글인데 blank 목록에 없는 칸은 "그림 확인"으로 적는다(채점 AI가 crop.py로 보고 정한다).
+ dawoni/cases.json(유형 목록)이 있으면 묶음 끝에 '앞선 결정'으로 붙인다(8단계).
  --only-needed: 이미 채점된 칸(cells[칸 id].score가 있고 rescore가 아닌 것)은 뺀다(이어 하기·고친 칸만 다시).
 """
 from __future__ import annotations
@@ -86,6 +87,19 @@ def fmt_cell(cid, c, pts, band=None):
     return out
 
 
+def cases_text(work, cell_ids):
+    p = dawoni_dir(work) / "cases.json"
+    if not p.exists():
+        return []
+    out = []
+    for c in read_json(p).get("cases", []):
+        if c.get("cell") in cell_ids:
+            out.append(f"- 칸 {c['cell']} · 「{c['type']}」 → {c['score']}점 (지금까지 {c.get('count', 0)}칸{', 강사가 정함' if c.get('teacher') else ''})")
+    if not out:
+        return []
+    return ["## 앞선 결정 — 같은 유형의 답은 같은 점수를 준다", "", *out, "", "유형 말은 이 목록에서 먼저 고른다(글자 그대로). 맞는 것이 없을 때만 새 유형 — grade.md 2절의 틀 `<못 얻으면 이유> (봐줌|일부|반대|다른 설명)`로, 후하게.", ""]
+
+
 def build(work, cls, cells=None, students=None, only_needed=False):
     work = Path(work)
     exam = load_exam(work)
@@ -107,6 +121,8 @@ def build(work, cls, cells=None, students=None, only_needed=False):
         if rc is None:
             raise SystemExit(f"rubric.json에 칸 {cid}가 없습니다")
         lines += fmt_cell(cid, rc, c["points"], c.get("band"))
+        if rc.get("count_by_sign"):
+            lines.append("기호 개수: 이 칸은 스크립트가 기호를 하나씩 세어 점수를 정한다 — 너는 개수를 세지 말고 읽은 기호가 흐린 곳만 `review`로 표시한다(점수는 대략 써라, 스크립트가 덮어쓴다).")
         for q in asked:
             if q["cell"] in (cid, "all"):
                 lines.append(f"강사의 답: {q['question']} → {q['answer']}")
@@ -142,6 +158,8 @@ def build(work, cls, cells=None, students=None, only_needed=False):
         if autos.get(cid):
             lines.append(f"(빈 칸 — 자동 0점, 채점하지 않는다: 학생 {', '.join(str(x) for x in autos[cid])})")
         lines.append("")
+    if cell_list:
+        lines += cases_text(work, [c["id"] for c in cell_list])
     return "\n".join(lines), n_items, autos
 
 

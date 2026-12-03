@@ -122,3 +122,4 @@ def display_names(work):
                 if c.get("band"):
                     names[c["band"]] = d
     return names
+

@@ -9,6 +9,8 @@
   ① 부호 목록 칸 — 루브릭 정답이 `㉠ (-), ㉡ (+)`처럼 기호와 부호 쌍뿐인 칸: 학생 판독문에서 부호만 뽑아 개수가 같을 때 하나씩 대어
      맞은 개수를 센다(기준이 같은 배점 N개이면 맞은 개수 × 배점이 대조 점수, 부분점수 없음이면 모두 맞아야 만점).
   ② 짧은 정답(공백·`$`·`\\mathrm` 뺀 12자 이하, 분수·`/`·`=` 없음) 한 칸 — 학생 판독문이 정답과 글자까지 같으면 만점, 아니면 만점이면 안 됨.
+ 루브릭 칸에 `count_by_sign: true`가 있으면(③) 부호 목록 칸의 **점수를 이 스크립트가 센다**(AI는 세지 않는다) — 개수가 같으면 맞은 개수로 점수를 덮고
+  (`by: AI`, `counted: "부호 2/3"`), 읽기가 불확실하거나(판독불가·짐작) 읽은 부호 수가 정답과 다르면 점수는 두고 검토 필요(`기호 읽기 불확실`·`기호 개수가 다름`).
  판독불가·짐작이 걸린 칸, 강사가 정한 칸, 이미 `ask`가 있는 칸은 건너뛴다. 대조 점수와 AI 점수가 다르면 그 칸을 검토 필요
  (`review_reason`: `단답 대조: …`)로 표시한다 — 점수는 바꾸지 않는다(강사가 정한다).
 """
@@ -100,7 +102,41 @@ def check_class(work, cls, dry=False):
             if not keys or any(tr[k].get("ask") for k in keys):
                 continue
             texts = [str(tr[k].get("text", "")) for k in keys]
+            counted = bool(rc.get("count_by_sign")) and exp_signs(str(rc.get("answer", ""))) is not None
             if any(UNREAD in t for t in texts) or any(tr[k].get("uncertain") for k in keys) or not any(t.strip() for t in texts):
+                if counted and any(t.strip() for t in texts) and not cs.get("review"):
+                    cs["review"], cs["review_reason"] = True, "기호 읽기 불확실: 읽은 기호가 흐려 개수를 세지 못함"
+                    changed = True
+                continue
+            if counted:
+                es, ss = exp_signs(str(rc.get("answer", ""))), stu_signs(" ".join(texts))
+                if len(ss) != len(es):
+                    if not cs.get("review"):
+                        cs["review"], cs["review_reason"] = True, f"기호 개수가 다름: 정답은 {len(es)}개, 읽은 것은 {len(ss)}개"
+                        changed = True
+                    continue
+                checked += 1
+                exp, _, why = expected_for(rc, texts)
+                if exp is None:   # 일부만 맞고 부분 점수 규칙이 단순하지 않다 — 점수는 AI에 두고 표시
+                    ok = sum(1 for x, y in zip(es, ss) if x == y)
+                    if ok < len(es) and not cs.get("review"):
+                        cs["review"], cs["review_reason"] = True, f"기호 대조: 부호 {ok}/{len(es)}만 맞음 — 점수를 확인"
+                        changed = True
+                    continue
+                score = num(cs.get("score"))
+                if score is None or abs(score - exp) > 1e-9:
+                    cases.append({"class": cls, "student": s["no"], "cell": cid, "ai": score, "check": fmt(exp)})
+                    cs["score"] = exp
+                    cs["counted"] = why
+                    if exp >= pts_of(rc):
+                        cs["reason"] = ""
+                    elif not cs.get("reason"):
+                        lr = next((k.get("lost_reason") for k in rc.get("criteria", []) if k.get("lost_reason")), "")
+                        cs["reason"] = lr or "부호 틀림"
+                    flagged += 1
+                    changed = True
+                else:
+                    cs["counted"] = why
                 continue
             checked += 1
             pts = sum(k["points"] for k in rc.get("criteria", []))
@@ -122,6 +158,10 @@ def check_class(work, cls, dry=False):
             s2 = {k: v for k, v in s.items() if k != "_file"}
             write_json(s["_file"], s2)
     return {"checked": checked, "flagged": flagged, "cases": cases}
+
+
+def pts_of(rc):
+    return sum(k["points"] for k in rc.get("criteria", []))
 
 
 def fmt(v):

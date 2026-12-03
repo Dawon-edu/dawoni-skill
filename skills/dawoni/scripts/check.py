@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import json
 import sys
 from pathlib import Path
 
@@ -138,6 +139,14 @@ def check_rubric(work, exam, errors, warnings):
             errors.append(f"rubric.json: 칸 '{cid}'는 부분점수 없음인데 기준이 {len(crit)}개입니다(1개여야 함).")
         if not str(r.get("answer") or "").strip():
             warnings.append(f"rubric.json: 칸 '{cid}'에 정답(answer)이 비어 있습니다.")
+        from answer_check import exp_signs
+        if not r.get("count_by_sign") and exp_signs(str(r.get("answer") or "")) is not None and len(crit) > 1 and not r.get("no_partial"):
+            warnings.append(f"rubric.json: 칸 '{cid}'의 정답이 '기호 (부호)' 목록인데 count_by_sign이 없습니다 — 맞은 개수를 스크립트가 세게 하려면 true로(rubric.md 4절).")
+        if r.get("count_by_sign"):
+            if exp_signs(str(r.get("answer") or "")) is None:
+                warnings.append(f"rubric.json: 칸 '{cid}'에 count_by_sign이 있는데 정답이 '기호 (부호)' 목록이 아니라 스크립트가 셀 수 없습니다.")
+            elif len({k.get("points") for k in crit}) != 1 or r.get("no_partial"):
+                warnings.append(f"rubric.json: 칸 '{cid}'의 count_by_sign은 기준이 같은 배점 여러 개일 때만 부분점수를 셉니다(아니면 모두 맞을 때만 만점).")
         if r.get("source") == "AI 풀이" and not r.get("confirmed"):
             warnings.append(f"rubric.json: 칸 '{cid}'는 해설지가 없어 AI가 푼 것인데 강사 확인 전입니다.")
         for w in r.get("common_wrong") or []:
@@ -347,9 +356,29 @@ def check(work, only=None):
         classes = [c for c in classes if c in only]
     stats = check_students(work, exam, classes, errors, warnings)
     rub = check_rubric(work, exam, errors, warnings) if exam else None
+    if exam:
+        check_cases(work, exam, errors, warnings)
     if rub:
         stats["rubric_cells"], stats["rubric_asked"], stats["rubric_unanswered"] = rub
     return errors, warnings, stats
+
+
+def check_cases(work, exam, errors, warnings):
+    """cases.json(유형 목록) 검사 — 있을 때만: 모르는 칸 ID, 배점 밖·0.5 단위가 아닌 점수."""
+    p = dawoni_dir(work) / "cases.json"
+    if not p.exists():
+        return
+    try:
+        cases = json.loads(p.read_text(encoding="utf-8")).get("cases", [])
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"cases.json을 읽지 못했습니다: {e}")
+        return
+    pts = {c["id"]: c.get("points") for it in exam.get("items", []) for c in it.get("cells", [])}
+    for c in cases:
+        if c.get("cell") not in pts:
+            errors.append(f"cases.json: 모르는 칸 ID '{c.get('cell')}'의 유형 「{c.get('type')}」")
+        elif not isinstance(c.get("score"), (int, float)) or c["score"] < 0 or c["score"] > pts[c["cell"]] or c["score"] * 2 != int(c["score"] * 2):
+            errors.append(f"cases.json: 칸 '{c['cell']}' 유형 「{c.get('type')}」의 점수 {c.get('score')!r}가 0~{pts[c['cell']]}(0.5 단위)가 아닙니다.")
 
 
 def check_rubric_only(work):

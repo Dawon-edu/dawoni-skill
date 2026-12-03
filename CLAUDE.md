@@ -38,6 +38,7 @@
 ```
 .claude-plugin/marketplace.json   마켓플레이스 "dawoni-skill" — 플러그인 하나(source "./")
 .claude-plugin/plugin.json        플러그인 "dawoni"
+agents/                           판독자(Fable·medium)·채점자(Sonnet·high) 서브에이전트 정의 — 규칙은 references/를 읽게 함 (8단계)
 skills/dawoni/SKILL.md            전체 흐름 (짧게). 호출 이름 /dawoni:dawoni, 보통은 설명으로 자동 발동
 skills/dawoni/references/         단계별 규칙 — 그 단계에서만 읽는다
 skills/dawoni/scripts/            결정적인 일만 (Python, uv로 실행)
