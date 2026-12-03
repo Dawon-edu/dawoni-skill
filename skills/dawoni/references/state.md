@@ -27,7 +27,7 @@
     transcripts/<반>/NNN.json 4단계: 서브에이전트가 쓴 판독문 → merge_transcripts.py가 학생 파일의 transcript로 합친다
     batches/read.json · grade.json   서브에이전트에게 맡길 묶음 목록 (read-prep·grade-prep가 씀)
     grade_in/<반>/ · grades/<반>/    채점 묶음 글(서브에이전트가 읽음) · 채점 결과(서브에이전트가 씀)
-    cases.json                       유형 목록(cases.py — 8단계)
+    cases.json                       애매한 판단의 줄 목록(cases.py — 9단계, 안내용 — 점수는 안 바꿈)
     ask.json · ask/            물을 것 목록과 그림 조각 (아래)
     review.json · 검토필요.md  finish가 만드는 검토 필요 목록
     logs/                     명령마다 출력 기록
@@ -128,7 +128,11 @@
 
 (판독 단계는 `check.py --transcript`: layout.json의 칸 id · 판독문 모양·빠진 칸 · 이름·번호 · ask.json 모양.) 모르는 칸 ID · 배점 초과·음수 · 점수 누락 · 같은 반 같은 번호 · 문항·칸·band ID 중복 · `total` ≠ 배점 합 · 미응시인데 점수 · 시트 이름 · `scan.pages` 모양 · (rubric.json이 있으면) 루브릭 없는 칸·모르는 칸·빈 기준·기준 점수 합 ≠ 배점·기준 ID 중복. 오류면 PDF·엑셀을 만들지 않는다(종료 코드 1).
 
-## 8단계 — 유형 목록·기호 개수 (서술 칸 두 번 채점은 실측 뒤 뺐다)
-- 학생 파일의 `cells[칸]`에 채점이 붙인 `type`(유형 말, grade.md 2절).
+## 8·9단계 — 기준 요소 판단·줄 목록·기호 개수 (서술 칸 두 번 채점은 실측 뒤 뺐다. 8단계의 자유 유형 말 `type`은 9단계에서 걷어냈다)
+- 학생 파일의 `cells[칸]`에 채점이 붙인 `elements`(서술 칸만, grade.md 2절): `[{"id": 기준 id, "judge": "충족|애매-인정|애매-불인정|없음", "phrase": 애매할 때 판독문의 구절, "points": 받은 점수, "other": 반대로 판단하면 받을 점수}]`.
+  `merge_grades.py`가 정리해 담는다(모르는 기준·판단은 버림, `points`·`other`는 단계 없는 기준이면 판단으로 채움). 칸 점수 ≠ 기준 점수 합이면(모든 기준을 판단한 칸만 따진다) `elements_bad`(까닭)와 검토 필요 — 표에서 빠진다.
+  `amb: true`는 스크립트가 "애매: …" 검토 표시를 달았다는 뜻(강사가 그 칸을 정하면 풀린다).
 - `answer_check.py`(`count_by_sign` 칸): `counted`(예 `부호 2/3`), 점수를 덮었으면 `reason`도.
-- `cases.json`: `{"cases": [{"cell", "type", "score", "points", "count", "teacher", "new", "scores": {"점수": 수}}]}` — `cases.py`/`dawoni cases`가 모은다. 같은 (칸, 유형)의 점수는 많은 쪽(같으면 높은 쪽)으로 맞추고(강사 칸은 빼고) 고친 학생 칸에 `type_from`(원래 점수). `teacher: true`는 강사가 `fix --case`로 정한 유형(그 유형의 모든 칸이 `by: 강사`). `finish`가 합치기 뒤에 `cases.py --apply`로 다시 맞춘다. `check.py`는 모르는 칸·배점 밖 점수를 알린다.
+- `cases.json`(9단계): `{"min", "max_rows", "lines": [{"cell", "crit", "word", "total", "rows": [{"side": "인정|불인정", "count", "delta", "examples", "who"}], "lean", "new", "changed", "shown"}], "small": {"pairs", "cells"}, "hidden"}`
+  — `cases.py`/`dawoni cases`가 (칸, 기준) 짝으로 모은다(점수는 안 바꾼다). 표에는 짝의 칸 수가 `min`(3) 이상인 것을 많은 순서로 `max_rows`(10)줄까지, 같은 짝의 인정·불인정 줄은 나란히. 표는 AI가 애매하게 본 곳을 알리는 안내일 뿐
+    줄을 뒤집어 점수를 바꾸지 않는다(실측 뒤 뺐다). 애매한 요소가 있는 칸은 표에 들었든 아니든 "애매: …" 검토 필요. `finish`가 합치기 뒤 `cases.py --apply`로 표시만 다시 맞춘다. `check.py`는 모르는 칸·요소 판단과 점수의 어긋남을 알린다.

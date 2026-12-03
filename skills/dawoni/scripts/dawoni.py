@@ -523,8 +523,7 @@ def cmd_finish(a):
     for c in classes:
         if (ctx.d / "grades" / c).exists():
             ctx.sh("merge_grades.py", ".", "--class", c)
-    if (ctx.d / "cases.json").exists():
-        ctx.sh("cases.py", ".", "--apply")
+    ctx.sh("cases.py", ".", "--apply")                       # 애매한 칸의 검토 표시만 맞춘다(점수는 안 바꿈, 애매한 칸이 없으면 할 일 없음)
     ctx.sh("answer_check.py", ".")
     rc, out = ctx.sh("check.py", ".", check=False)
     # 첫 반 뒤의 중간 초안(SKILL.md 4단계): 다른 반이 아직 판독만 끝났으면 채점이 끝난 반만 만든다.
@@ -707,14 +706,14 @@ def preview(ctx, full):
 
 
 def cmd_cases(a):
-    """유형 목록(dawoni/cases.json)을 모으고 같은 유형의 점수를 맞춘다. 강사에게 알릴 표를 출력한다. 첫 반 채점·합치기 뒤에."""
+    """애매한 판단(채점의 기준 요소별 판단)을 (칸, 기준) 줄로 묶어 dawoni/cases.json에 쓰고 애매하게 본 곳을 알리는 표(10줄까지)를 출력한다. 점수는 바꾸지 않는다. 첫 반 채점·합치기 뒤에."""
     ctx = Ctx(a.folder)
     for c in classes_of(ctx):
         if (ctx.d / "grades" / c).exists():
             ctx.sh("merge_grades.py", ".", "--class", c)
     _, out = ctx.sh("cases.py", ".")
     print(out)
-    print("강사에게 묻지 않고 알린다: 문항별 표 '유형 · 준 점수/배점 · 몇 칸'. 뒤집을 것이 있다고 하면 `fix . --case \"칸;유형;점수\"`")
+    print("강사에게 묻지 않고 알린다: 표의 줄(번호·칸·기준·AI의 판단·몇 명·학생 표현 예) — AI가 애매하게 본 곳과 그때 어떻게 했는지 알리는 안내다. 고치려면 칸별로(`fix --teacher`) 또는 본보기 규칙")
     return 0
 
 
@@ -776,10 +775,6 @@ def cmd_usage(a):
 
 def cmd_fix(a):
     ctx = Ctx(a.folder)
-    if a.case:
-        _, out = ctx.sh("cases.py", ".", "--set", a.case, *(["--dry"] if a.preview else []))
-        print(out)
-        return 0
     if (a.teacher or a.rescore) and not a.cls:
         sys.exit("--class 반 이 필요합니다")
     exam = ctx.rj("exam.json", {})
@@ -847,7 +842,6 @@ def main(argv=None):
     ap.add_argument("--teacher")
     ap.add_argument("--rescore")
     ap.add_argument("--accept-rest", action="store_true", help="fix: 검토 필요로 남은 칸을 모두 지금 점수 그대로 확정(--class 없으면 모든 반)")
-    ap.add_argument("--case", help='fix: 유형의 점수를 강사가 정한다 — "칸;유형;점수" (그 유형의 모든 칸이 바뀐다. --preview를 같이 주면 세기만)')
     ap.add_argument("--preview", action="store_true", help="fix: 다시 채점한 점수를 합치기 전에 바뀔 것만 센다")
     ap.add_argument("--rescore-cell", help="fix: 규칙이 바뀐 칸 — 그 칸이 만점이 아닌 학생(강사가 정한 칸 제외)을 다시 채점하도록 표시")
     a = ap.parse_args(argv)

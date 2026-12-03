@@ -96,8 +96,13 @@ def main() -> int:
         for no in bt["students"]:
             for i, b in enumerate(bands):
                 sc = 2 if (no + i) % 3 else 1
-                out.append({"student": no, "cell": b["id"], "score": sc, "reason": "" if sc == 2 else "계산 실수", **({"type": "가짜 유형"} if sc == 1 and (no + i) % 2 else {}),
-                            "review": (no + i) % 5 == 0, "review_reason": "엄격함을 가르는 답" if (no + i) % 5 == 0 else ""})
+                # 기준 요소별 판단: R1은 늘 충족, R2는 점수 2면 (가끔) 애매-인정, 점수 1이면 (가끔) 애매-불인정, 아니면 충족·없음
+                amb = (no + i) % 2
+                r2 = ("애매-인정" if amb else "충족") if sc == 2 else ("애매-불인정" if amb else "없음")
+                out.append({"student": no, "cell": b["id"], "score": sc, "reason": "" if sc == 2 else "계산 실수",
+                            "review": (no + i) % 5 == 0, "review_reason": "엄격함을 가르는 답" if (no + i) % 5 == 0 else "",
+                            "elements": [{"id": "R1", "judge": "충족", "phrase": ""},
+                                         {"id": "R2", "judge": r2, "phrase": f"가짜 표현 {no}" if r2.startswith("애매") else ""}]})
         wj(exam / bt["out"], {"items": out})
     run(exam, "cases", ".")
     run(exam, "finish", ".")

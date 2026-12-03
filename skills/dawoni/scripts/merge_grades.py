@@ -7,9 +7,10 @@
 사용: uv run merge_grades.py <작업 폴더> --class 1반
  입력: grades/<반>/ 아래 json 파일들(어떤 묶음으로 나눠 썼든 같다):
    {"items": [{"student": 5, "cell": "2-A", "score": 2, "reason": "단위 없음", "review": false, "review_reason": "",
-               "ask": "", "ask_cell": ""}]}
+               "ask": "", "ask_cell": "", "elements": [{"id": "R1", "judge": "충족", "phrase": ""}]}]}
    student = 학생 번호(`no`), cell = exam.json의 채점 칸 id. `ask`(까닭 한마디)가 있으면 그 학생 칸의 판독문(ask_cell, 안 쓰면 [판독불가]·
    uncertain이 든 첫 답안 칸)에 `ask`를 달고 그 칸을 검토 필요로 한다 → make_asks.py가 그 칸만 묻는다.
+ `elements`(서술 칸, 9단계)는 기준 요소별 판단 — 모르는 기준·판단은 버리고, 모든 기준을 판단한 칸은 점수 합이 칸 점수와 맞는지 보아 어긋나면 `elements_bad`와 검토 필요로 띄운다.
  하는 일: 빈 칸(grade_pack과 같은 판정)은 0점·'무응답'을 넣는다 / 점수가 0~배점 밖·0.5 단위가 아님 → 거부 / 루브릭 기준·단계로 만들 수 없는 점수 →
    받되 검토 필요('루브릭에 없는 점수') / 만점이면 이유를 지움 / 감점인데 이유가 없거나 30자 넘음 → 알림 / 칸이 다 채워진 학생은 status를 graded로.
  같은 학생·칸이 여러 파일에 있으면 나중에 쓴 파일(수정 시각)이 이긴다. 한 파일 안에서 두 번 나오면 거부.
@@ -26,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from grade_pack import answer_ids, classify, layout_answer_ids, student_views  # noqa: E402
-from state_lib import dawoni_dir, load_exam, load_students, num, read_json, write_json  # noqa: E402
+from state_lib import AMBIGUOUS, JUDGES, dawoni_dir, element_points, is_narrative, load_exam, load_students, num, read_json, write_json  # noqa: E402
 
 UNREADABLE = "[판독불가]"
 MAX_REASON = 30
@@ -85,6 +86,41 @@ def load_items(gdir, rep, cells, band_alias):
     return items
 
 
+def clean_elements(it, rc, rep, where):
+    """채점 항목의 elements → 정리한 목록. 모르는 기준 id·판단은 버린다. 같은 기준이 두 번이면 앞의 것만."""
+    ids = {k["id"]: k for k in rc.get("criteria", [])}
+    out, seen = [], set()
+    raw = it.get("elements")
+    if not isinstance(raw, list):
+        return out
+    for e in raw:
+        if not isinstance(e, dict) or e.get("id") not in ids or e.get("judge") not in JUDGES or e["id"] in seen:
+            rep["elements_dropped"] += 1
+            continue
+        seen.add(e["id"])
+        rec = {"id": e["id"], "judge": e["judge"], "phrase": " ".join(str(e.get("phrase") or "").split())[:60]}
+        pts, other = element_points(ids[e["id"]], e)
+        if pts is not None:
+            rec["points"] = pts
+        if other is not None:
+            rec["other"] = other
+        out.append(rec)
+    return out
+
+
+def elements_problem(rc, els, score):
+    """요소 판단이 점수와 맞는가 — 맞으면 "", 아니면 까닭. 모든 기준을 한 번씩 판단했고 각 점수를 알 때만 따진다(아니면 "" — 표에서는 쓰지 않는다)."""
+    ids = {k["id"]: k for k in rc.get("criteria", [])}
+    if {e["id"] for e in els} != set(ids):
+        return "기준을 다 판단하지 않음" if any(e["judge"] in AMBIGUOUS for e in els) else ""
+    pts = [e.get("points") for e in els]
+    if any(p is None for p in pts):
+        return "점수를 알 수 없는 요소" if any(e["judge"] in AMBIGUOUS for e in els) else ""
+    if abs(sum(pts) - score) > 1e-9:
+        return f"요소 점수 합 {sum(pts):g}점 ≠ 칸 점수 {score:g}점"
+    return ""
+
+
 def merge(work, cls):
     work = Path(work)
     exam = load_exam(work)
@@ -94,7 +130,7 @@ def merge(work, cls):
     studs = load_students(work, cls)
     by_no = {s["no"]: s for s in studs}
     rep = {"class": cls, "items": 0, "dup": 0, "blank_auto": 0, "rejected": [], "off_rubric": [], "no_reason": [], "long_reason": [], "asked": 0,
-           "graded": 0, "incomplete": [], "kept_teacher": 0, "stale": 0}
+           "graded": 0, "incomplete": [], "kept_teacher": 0, "stale": 0, "elements_bad": [], "no_elements": 0, "elements_dropped": 0}
     band_alias = {c["band"]: c["id"] for c in exam["cells"] if c.get("band") and c["band"] != c["id"]}
     items = load_items(dawoni_dir(work) / "grades" / cls, rep, cells, band_alias)
     # 빈 칸 자동 0점
@@ -137,8 +173,17 @@ def merge(work, cls):
             rec["review"] = True
             rec["review_reason"] = (rec["review_reason"] + ", " if rec["review_reason"] else "") + "루브릭에 없는 점수"
             rep["off_rubric"].append(f"{no}:{cid}={sc}")
-        if it.get("type"):
-            rec["type"] = " ".join(str(it["type"]).split())
+        els = clean_elements(it, rub["cells"][cid], rep, f"{no}:{cid}")
+        if els:
+            rec["elements"] = els
+            problem = elements_problem(rub["cells"][cid], els, sc)
+            if problem:                                   # 요소 판단과 점수가 어긋남 → 어느 쪽도 믿지 않고 검토 필요(표에서도 뺀다)
+                rec["elements_bad"] = problem
+                rec["review"] = True
+                rec["review_reason"] = (rec["review_reason"] + ", " if rec["review_reason"] else "") + "요소 판단과 점수가 안 맞음"
+                rep["elements_bad"].append(f"{no}:{cid}")
+        elif is_narrative(rub["cells"][cid]) and not it.get("_auto") and not rec.get("review_reason", "").startswith("루브릭에 없는"):
+            rep["no_elements"] += 1
         for a in answer_ids(c, ids_all):                       # 다시 채점하면 앞 채점이 단 물음은 지운다
             if a in (s.get("transcript") or {}):
                 s["transcript"][a].pop("ask", None)

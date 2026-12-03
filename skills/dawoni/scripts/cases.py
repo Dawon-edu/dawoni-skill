@@ -2,196 +2,200 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""유형 목록 — 서술 칸에서 기준에 딱 맞지 않아 판단한 답의 유형(채점이 항목의 `type`에 붙인 짧은 말)을 모아 같은 유형은 같은 점수로 맞춘다. AI 없음.
+"""애매한 판단을 줄로 묶어 강사에게 알릴 표를 만든다 — (칸, 루브릭의 기준 요소, 인정|불인정). AI 없음. (9단계)
 
-사용: uv run cases.py <작업 폴더>                       유형 목록을 새로 모으고(dawoni/cases.json) 같은 유형의 점수를 맞춘다. 표를 출력한다.
-      uv run cases.py <작업 폴더> --apply               cases.json의 점수를 학생 파일에 적용만(finish가 합치기 뒤에 부른다)
-      uv run cases.py <작업 폴더> --merge "칸;옛 유형 말;새 유형 말"   비슷한 유형 말을 한 말로 합친다(대화의 AI가 목록을 보고 한다 — 채점자들이 붙인 말은 제각각이라). 합친 말은 cases.json의 aliases에 남아 다시 합쳐도 유지된다.
-      uv run cases.py <작업 폴더> --set "칸;유형;점수"   강사가 그 유형의 점수를 정한다 — 그 유형의 모든 칸이 바뀐다(by: 강사). --dry는 세기만.
- 맞추는 법: 같은 (칸, 유형)인데 점수가 다르면 **많은 쪽**(같으면 높은 쪽)으로. 고친 칸에는 `type_from`(원래 점수)을 남긴다. 다시 채점하지 않는다.
- 강사가 정한 칸은 맞추지 않는다. --set은 강사가 한 학생 칸을 따로 정한 것(fix --teacher)을 덮지 않는다.
- cases.json: {"cases": [{"cell", "type", "score", "points", "count", "teacher", "new", "scores": {"점수": 수}}]}
+채점은 서술 칸마다 기준 요소별로 판단(충족·애매-인정·애매-불인정·없음)을 학생 칸의 `elements`에 남긴다. 이 스크립트는 그중 **애매한 것**만 모아
+(칸, 기준) 짝으로 묶고, 짝마다 인정한 쪽·안 한 쪽을 나란히 놓은 표(10줄까지)를 만든다. 표는 **AI가 애매하게 본 곳과 그때 어떻게 했는지를 알리는 안내**다 —
+줄을 뒤집어 점수를 바꾸지 않는다(8·9단계 실측: 줄 안에서 강사 점수가 갈려 뒤집으면 일치율이 오르지 않았다). 고치려면 칸별로("○반 ○○ 2번 (A) 1점으로") 또는 본보기 규칙으로.
+
+사용: uv run cases.py <작업 폴더>        표를 새로 만들고(dawoni/cases.json) 출력한다. 점수는 바꾸지 않는다.
+      uv run cases.py <작업 폴더> --apply  애매한 칸의 검토 필요 표시("애매: …")만 맞춘다(finish가 합치기 뒤에 부른다).
+ 애매한 요소가 있는 칸은 검토 필요가 된다("애매: 기준의 짧은 말"). 표에 안 든 한두 명짜리(`--min`, 기본 3칸 미만)도 마찬가지.
+ 표시는 강사가 그 칸을 정하거나("남은 것은 다 그대로") 할 때만 풀린다(강사 칸은 표시를 달지 않는다).
+ cases.json: {"min", "max_rows", "lines": [{"cell", "crit", "word", "total", "rows": [{"side", "count", "delta", "examples", "who"}], "lean", "new", "changed", "shown"}], "small": {"pairs", "cells"}, "hidden"}
 """
 from __future__ import annotations
 
 import argparse
+import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from state_lib import dawoni_dir, load_classes, load_exam, load_students, num, read_json, write_json  # noqa: E402
+from state_lib import AMBIGUOUS, crit_word, dawoni_dir, display_names, load_classes, load_exam, load_students, num, read_json, write_json  # noqa: E402
+
+MIN_PAIR = 3
+MAX_ROWS = 10
+SIDE = {"애매-인정": "인정", "애매-불인정": "불인정"}
+AMB_RE = re.compile(r"(?:, )?애매: [^,]*")
 
 
 def fmt(v):
-    return str(int(v)) if float(v).is_integer() else str(v)
-
-
-def load_aliases(work):
-    p = dawoni_dir(work) / "cases.json"
-    return {tuple(a["from"]): a["to"] for a in (read_json(p).get("aliases", []) if p.exists() else [])}
-
-
-def typed_cells(work):
-    """[(반, 학생 dict, 칸 id, 칸 dict)] — type이 붙은 칸. 합친 말(aliases)은 새 말로 바꿔 담는다(저장은 save가)."""
-    aliases = load_aliases(work)
-    out = []
-    for cls in load_classes(work):
-        for s in load_students(work, cls):
-            for cid, c in (s.get("cells") or {}).items():
-                if c.get("type") and num(c.get("score")) is not None:
-                    if (cid, c["type"]) in aliases:
-                        c["type"] = aliases[(cid, c["type"])]
-                        s["_dirty"] = True
-                    out.append((cls, s, cid, c))
-    return out
-
-
-def pick_target(counter):
-    best = max(counter.values())
-    return max(k for k, v in counter.items() if v == best)
+    return str(int(v)) if float(v).is_integer() else f"{v:g}"
 
 
 def save(s):
-    s.pop("_dirty", None)
     write_json(s["_file"], {k: v for k, v in s.items() if k != "_file"})
 
 
-def apply_cases(work):
-    """cases.json의 점수로 학생 칸을 맞춘다(강사가 정한 칸은 건드리지 않는다). 바꾼 칸 수."""
+def all_students(work):
+    return [(cls, s) for cls in load_classes(work) for s in load_students(work, cls)]
+
+
+def amb_entries(work):
+    """애매한 요소 [(반, 학생, 칸 id, 칸 dict, 요소 dict)] — 강사가 정한 칸·요소가 점수와 안 맞는 칸·점수를 모르는 요소는 뺀다."""
+    out = []
+    for cls, s in all_students(work):
+        for cid, c in (s.get("cells") or {}).items():
+            if c.get("by") == "강사" or c.get("elements_bad") or num(c.get("score")) is None:
+                continue
+            for e in c.get("elements") or []:
+                if e.get("judge") in AMBIGUOUS and num(e.get("points")) is not None and num(e.get("other")) is not None:
+                    out.append((cls, s, cid, c, e))
+    return out
+
+
+def load_cases(work):
     p = dawoni_dir(work) / "cases.json"
-    if not p.exists():
-        return 0
-    want = {(c["cell"], c["type"]): c["score"] for c in read_json(p).get("cases", [])}
-    exam = load_exam(work)
-    full = {c["id"]: c["points"] for c in exam["cells"]}
+    return read_json(p) if p.exists() else {}
+
+
+def examples_of(phrases, n=3):
+    """서로 다른 학생 표현 n개까지 — 같은 말은 한 번만, 고르게 흩어서."""
+    seen, uniq = set(), []
+    for p in phrases:
+        key = "".join(p.split())
+        if p and key not in seen:
+            seen.add(key)
+            uniq.append(p)
+    if len(uniq) <= n:
+        return uniq
+    step = (len(uniq) - 1) / (n - 1)
+    return [uniq[round(i * step)] for i in range(n)]
+
+
+def words_of(work):
+    rub = read_json(dawoni_dir(work) / "rubric.json")
+    return {(cid, k["id"]): crit_word(k) for cid, rc in rub["cells"].items() for k in rc.get("criteria", [])}
+
+
+def set_review_marks(work):
+    """학생 칸의 "애매: …" 검토 표시를 지금 상태에 맞게 다시 단다 — 아직 강사가 안 본(결정이 없는) 애매한 요소가 있으면 검토 필요. 바꾼 칸 수."""
+    words = words_of(work)
     n = 0
-    seen = {}
-    all_typed = typed_cells(work)
-    for cls, s, cid, c in all_typed:
-        t = want.get((cid, c["type"]))
-        if t is None or c.get("by") == "강사" or abs(c["score"] - t) < 1e-9:
-            continue
-        c["type_from"] = c["score"]
-        c["score"] = t
-        if abs(t - full[cid]) < 1e-9:
-            c["reason"] = ""
-        elif not c.get("reason"):
-            c["reason"] = next((o.get("reason") for _, _, k, o in typed_cells(work) if k == cid and o.get("type") == c["type"] and o.get("reason")), "") or "유형에 맞춤"
-        seen[s["_file"]] = (s, True)
-        n += 1
-    for s, _ in seen.values():
-        save(s)
-    for _, s, _, _ in all_typed:
-        if s.get("_dirty"):
+    for cls, s in all_students(work):
+        dirty = False
+        for cid, c in (s.get("cells") or {}).items():
+            if not c.get("elements") or c.get("by") == "강사":
+                if c.get("amb") and c.get("by") == "강사":
+                    c.pop("amb", None)
+                    dirty = True
+                continue
+            open_ = [e for e in c["elements"] if e.get("judge") in AMBIGUOUS and num(e.get("points")) is not None] if not c.get("elements_bad") else []
+            before = (bool(c.get("review")), c.get("review_reason", ""), bool(c.get("amb")))
+            reason = AMB_RE.sub("", c.get("review_reason") or "").strip(", ").strip()
+            review = bool(c.get("review"))
+            if c.get("amb"):
+                review = bool(reason)
+            if open_:
+                reason = (reason + ", " if reason else "") + "애매: " + words.get((cid, open_[0]["id"]), open_[0]["id"]).replace(",", " ")
+                review = True
+                c["amb"] = True
+            else:
+                c.pop("amb", None)
+            c["review"], c["review_reason"] = review, reason
+            if before != (review, reason, bool(c.get("amb"))):
+                dirty = True
+                n += 1
+        if dirty:
             save(s)
     return n
 
 
-def build(work):
-    p = dawoni_dir(work) / "cases.json"
-    old = {(c["cell"], c["type"]): c for c in (read_json(p).get("cases", []) if p.exists() else [])}
-    full = {c["id"]: c["points"] for c in load_exam(work)["cells"]}
-    groups = {}
-    for cls, s, cid, c in typed_cells(work):
-        key = (cid, c["type"])
-        g = groups.setdefault(key, Counter())
-        g[c.get("type_from", c["score"]) if c.get("type_from") is not None and key in old and abs(old[key]["score"] - c["score"]) < 1e-9 else c["score"]] += 1
-    cases = []
-    for key, g in sorted(groups.items()):
-        cid, t = key
-        o = old.get(key)
-        score = o["score"] if o else pick_target(g)
-        cases.append({"cell": cid, "type": t, "score": score, "points": full.get(cid), "count": sum(g.values()), "teacher": bool(o and o.get("teacher")),
-                      "new": o is None, "scores": {fmt(k): v for k, v in sorted(g.items())}})
-    prev = read_json(p) if p.exists() else {}
-    write_json(p, {"cases": cases, "aliases": prev.get("aliases", [])})
-    changed = apply_cases(work)
-    return cases, changed
+def apply_cases(work):
+    """애매한 칸의 검토 표시를 지금 상태에 맞게 다시 단다(여러 번 불러도 같다). 바꾼 칸 수."""
+    return set_review_marks(work)
 
 
-def teacher_set_case(work, spec, dry=False):
-    from merge_grades import teacher_set
-    cid, t, sc = [x.strip() for x in spec.split(";", 2)]
-    p = dawoni_dir(work) / "cases.json"
-    cases = read_json(p).get("cases", []) if p.exists() else []
-    hit = [c for c in cases if c["cell"] == cid and c["type"] == t] or [c for c in cases if c["cell"] == cid and t in c["type"]]
-    if len(hit) != 1:
-        raise SystemExit(f"그런 유형을 하나로 정하지 못했습니다: 칸 {cid} '{t}' (cases.json의 유형 말을 그대로)")
-    case = hit[0]
-    score = float(sc)
-    score = int(score) if score == int(score) else score
-    if score < 0 or score > (case.get("points") or score) or score * 2 != int(score * 2):
-        raise SystemExit(f"점수 {sc}가 0~{case.get('points')}(0.5 단위)가 아님")
-    allc = [(cls, s, c) for cls, s, k, c in typed_cells(work) if k == cid and c["type"] == case["type"]]
-    # 강사가 그 학생 칸 하나를 따로 정한 것(fix --teacher)은 유형 결정으로 덮지 않는다 — "남은 것은 다 그대로"(memo 그대로)·앞선 유형 결정은 덮는다
-    mine = [(cls, s, c) for cls, s, c in allc if c.get("by") == "강사" and c.get("memo") != "그대로" and not str(c.get("memo") or "").startswith("유형 「")]
-    targets = [x for x in allc if x not in mine]
-    if mine:
-        print(f"  강사가 따로 정한 {len(mine)}칸은 그대로 둡니다: " + ", ".join(f"{cls} {s['no']}번" for cls, s, _ in mine[:6]) + (" …" if len(mine) > 6 else ""))
-    moves = Counter((fmt(c["score"]), fmt(score)) for _, _, c in targets if abs(c["score"] - score) > 1e-9)
-    for (a, b), n in sorted(moves.items()):
-        print(f"  {cid} 「{case['type']}」: {a}점 → {b}점 {n}칸")
-    if dry:
-        print("(세기만 했습니다)")
-        return 0
-    for cls, s, c in targets:
-        teacher_set(work, cls, s["no"], cid, score, c.get("reason", ""), f"유형 「{case['type']}」을 강사가 {fmt(score)}점으로")
-    # teacher_set이 type을 지우므로 다시 붙인다
-    for cls, s, c in targets:
-        s2 = next(x for x in load_students(work, cls) if x["no"] == s["no"])
-        s2["cells"][cid]["type"] = case["type"]
-        save(s2)
-    case["score"], case["teacher"] = score, True
-    write_json(p, {"cases": cases, "aliases": read_json(p).get("aliases", [])})
-    print(f"유형 「{case['type']}」 {len(targets)}칸을 {fmt(score)}점으로 정했습니다(강사 결정).")
-    return 0
-
-
-def merge_types(work, spec):
-    cid, old, new = [x.strip() for x in spec.split(";", 2)]
-    p = dawoni_dir(work) / "cases.json"
-    data = read_json(p) if p.exists() else {}
-    al = data.get("aliases", [])
-    al = [a for a in al if tuple(a["from"]) != (cid, old)] + [{"from": [cid, old], "to": new}]
-    data["aliases"] = al
-    # 합친 유형의 점수는 처음부터 다시 정한다(강사가 정한 유형이면 그 점수를 둔다)
-    data["cases"] = [c for c in data.get("cases", []) if not (c["cell"] == cid and c["type"] in (old, new) and not c.get("teacher"))]
-    write_json(p, data)
-    cases_, changed = build(work)
-    print(f"유형 「{old}」을 「{new}」로 합쳤습니다 — 점수가 달랐던 {changed}칸을 맞춤")
-    return 0
-
-
-def table(cases):
+def build(work, min_pair=MIN_PAIR, max_rows=MAX_ROWS):
+    """애매한 판단을 (칸, 기준) 짝으로 묶어 표를 만든다 → (줄 목록, cases dict). 점수는 바꾸지 않는다(검토 표시만 맞춘다)."""
+    words = words_of(work)
+    prev = load_cases(work)
+    old = {(l["cell"], l["crit"]): l for l in prev.get("lines", [])}
+    first = not old                                  # 처음 만드는 표(또는 8단계 모양의 옛 cases.json)는 "(새)"를 달지 않는다
+    pairs = {}
+    for cls, s, cid, c, e in amb_entries(work):
+        pairs.setdefault((cid, e["id"]), {"인정": [], "불인정": []})[SIDE[e["judge"]]].append((cls, s["no"], e, c))
     lines = []
-    for c in cases:
-        mark = " (새)" if c.get("new") else ""
-        lines.append(f"{c['cell']} · {c['type']} · {fmt(c['score'])}/{fmt(c['points'])}점 · {c['count']}칸{' · 강사가 정함' if c.get('teacher') else ''}{mark}")
-    return lines
+    for (cid, crit), sides in pairs.items():
+        total = sum(len(v) for v in sides.values())
+        rows = []
+        for side in ("인정", "불인정"):
+            ent = sides[side]
+            if ent:
+                deltas = [abs(e["other"] - e["points"]) for _, _, e, _ in ent]
+                rows.append({"side": side, "count": len(ent), "delta": max(set(deltas), key=deltas.count),
+                             "examples": examples_of([e.get("phrase", "") for _, _, e, _ in ent]), "who": [[cls, no] for cls, no, _, _ in ent]})
+        n_in, n_out = len(sides["인정"]), len(sides["불인정"])
+        lean = "인정" if n_in > n_out else "불인정" if n_out > n_in else "갈림"
+        o = old.get((cid, crit))
+        lines.append({"cell": cid, "crit": crit, "word": words.get((cid, crit), crit), "total": total, "rows": rows, "lean": lean,
+                      "new": not first and o is None, "changed": bool(o and o.get("lean") != lean), "shown": False})
+    lines.sort(key=lambda l: (-l["total"], l["cell"], l["crit"]))
+    used = 0
+    small_pairs = small_cells = 0
+    for l in lines:
+        if l["total"] < min_pair:
+            small_pairs += 1
+            small_cells += l["total"]
+            continue
+        if used + len(l["rows"]) <= max_rows:
+            l["shown"] = True
+            used += len(l["rows"])
+    cases = {"min": min_pair, "max_rows": max_rows, "lines": lines, "small": {"pairs": small_pairs, "cells": small_cells}, "hidden": sum(1 for l in lines if l["total"] >= min_pair and not l["shown"])}
+    write_json(dawoni_dir(work) / "cases.json", cases)
+    set_review_marks(work)
+    return lines, cases
+
+
+def table(work, cases):
+    """강사에게 보이는 표(글). 칸 이름은 시험지의 이름으로, 기준은 짧은 말로."""
+    names = display_names(work)
+    out = []
+    n = 0
+    for l in cases["lines"]:
+        if not l["shown"]:
+            continue
+        n += 1
+        mark = " (새)" if l.get("new") else " (첫 반과 다르게 기움)" if l.get("changed") else ""
+        for i, r in enumerate(l["rows"]):
+            ex = " / ".join(f"“{x}”" for x in r["examples"])
+            what = f"인정함 (+{fmt(r['delta'])}점)" if r["side"] == "인정" else "인정 안 함"
+            head = f"{n}. {names.get(l['cell'], l['cell'])} · {l['word']}" if i == 0 else "   (같은 칸·기준)"
+            out.append(f"{head} · {what} · {r['count']}명" + (f" · {ex}" if ex else "") + (mark if i == 0 else ""))
+    return out
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("work")
     ap.add_argument("--apply", action="store_true")
-    ap.add_argument("--set")
-    ap.add_argument("--merge")
-    ap.add_argument("--dry", action="store_true")
+    ap.add_argument("--min", type=int, default=MIN_PAIR, help=f"표에 넣을 짝의 최소 칸 수(기본 {MIN_PAIR})")
+    ap.add_argument("--max-rows", type=int, default=MAX_ROWS)
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    if a.merge:
-        return merge_types(a.work, a.merge)
-    if a.set:
-        return teacher_set_case(a.work, a.set, a.dry)
     if a.apply:
-        print(f"유형 목록으로 맞춘 칸 {apply_cases(a.work)}개")
+        print(f"애매한 칸의 검토 표시를 맞춘 칸 {apply_cases(a.work)}개")
         return 0
-    cases, changed = build(a.work)
-    print(f"유형 {len(cases)}개 · 점수가 달랐던 {changed}칸을 많은 쪽(같으면 높은 쪽)으로 맞춤")
-    for l in table(cases):
+    lines, cases = build(a.work, a.min, a.max_rows)
+    amb = sum(l["total"] for l in lines)
+    shown = [l for l in lines if l["shown"]]
+    print(f"애매한 판단 {amb}칸 · (칸, 기준) 짝 {len(lines)}개 · 표에 든 줄 {sum(len(l['rows']) for l in shown)}개({len(shown)}짝)"
+          f" · 표에 못 든 짝 {cases['hidden']}개 · {a.min}칸 미만이라 칸별 검토로 남긴 짝 {cases['small']['pairs']}개({cases['small']['cells']}칸)")
+    for l in table(a.work, cases):
         print("  " + l)
+    print("고치려면: 칸별로 말하거나(\"○반 ○○ 2번 (A) 1점으로\") 같은 종류를 한꺼번에는 본보기 규칙으로 — 표의 줄을 뒤집어 점수를 바꾸지는 않는다.")
     return 0
 
 

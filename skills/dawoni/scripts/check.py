@@ -358,27 +358,56 @@ def check(work, only=None):
     rub = check_rubric(work, exam, errors, warnings) if exam else None
     if exam:
         check_cases(work, exam, errors, warnings)
+        check_elements(work, exam, classes, warnings)
     if rub:
         stats["rubric_cells"], stats["rubric_asked"], stats["rubric_unanswered"] = rub
     return errors, warnings, stats
 
 
 def check_cases(work, exam, errors, warnings):
-    """cases.json(유형 목록) 검사 — 있을 때만: 모르는 칸 ID, 배점 밖·0.5 단위가 아닌 점수."""
+    """cases.json(애매한 판단의 줄 목록) 검사 — 있을 때만: 모르는 칸 ID. 학생 칸의 elements도(점수와 맞는지)."""
     p = dawoni_dir(work) / "cases.json"
+    pts = {c["id"]: c.get("points") for it in exam.get("items", []) for c in it.get("cells", [])}
+    if p.exists():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"cases.json을 읽지 못했습니다: {e}")
+            data = {}
+        for l in data.get("lines", []):
+            if l.get("cell") not in pts:
+                errors.append(f"cases.json: 모르는 칸 ID '{l.get('cell')}'")
+
+
+def check_elements(work, exam, classes, warnings):
+    """학생 칸의 elements(기준 요소별 판단) 검사 — 모르는 기준 id·판단, 점수와 안 맞는 것. 알림만(점수는 바꾸지 않는다)."""
+    p = dawoni_dir(work) / "rubric.json"
     if not p.exists():
         return
     try:
-        cases = json.loads(p.read_text(encoding="utf-8")).get("cases", [])
-    except Exception as e:  # noqa: BLE001
-        errors.append(f"cases.json을 읽지 못했습니다: {e}")
+        rub = json.loads(p.read_text(encoding="utf-8-sig")).get("cells", {})
+    except Exception:  # noqa: BLE001
         return
-    pts = {c["id"]: c.get("points") for it in exam.get("items", []) for c in it.get("cells", [])}
-    for c in cases:
-        if c.get("cell") not in pts:
-            errors.append(f"cases.json: 모르는 칸 ID '{c.get('cell')}'의 유형 「{c.get('type')}」")
-        elif not isinstance(c.get("score"), (int, float)) or c["score"] < 0 or c["score"] > pts[c["cell"]] or c["score"] * 2 != int(c["score"] * 2):
-            errors.append(f"cases.json: 칸 '{c['cell']}' 유형 「{c.get('type')}」의 점수 {c.get('score')!r}가 0~{pts[c['cell']]}(0.5 단위)가 아닙니다.")
+    from state_lib import JUDGES, element_points
+    bad = unknown = 0
+    for cls in classes:
+        for s in load_students(work, cls):
+            for cid, c in (s.get("cells") or {}).items():
+                els = c.get("elements")
+                if not els or cid not in rub or c.get("by") == "강사":
+                    continue
+                ks = {k["id"]: k for k in rub[cid].get("criteria", [])}
+                if any(e.get("id") not in ks or e.get("judge") not in JUDGES for e in els):
+                    unknown += 1
+                    continue
+                if {e["id"] for e in els} == set(ks) and isinstance(c.get("score"), (int, float)):
+                    got = [element_points(ks[e["id"]], e)[0] for e in els]
+                    if all(g is not None for g in got) and abs(sum(got) - c["score"]) > 1e-9:
+                        bad += 1
+    if unknown:
+        warnings.append(f"요소 판단(elements)에 모르는 기준 id·판단이 든 칸 {unknown}개 — 채점 결과 파일을 확인하세요.")
+    if bad:
+        warnings.append(f"요소 판단의 점수 합이 칸 점수와 안 맞는 칸 {bad}개(표에는 안 든다).")
 
 
 def check_rubric_only(work):

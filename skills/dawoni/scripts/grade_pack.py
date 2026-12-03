@@ -9,7 +9,7 @@
  내용: 칸마다 정답·기준·인정 표현·흔한 오답·규칙(rubric.json) + 학생마다 판독문(transcript, 칸 id는 답안 칸 `3-1#2`)·uncertain.
  빈 칸(views의 blank 목록에 든 칸 = 글씨 없음)은 채점 대상에서 빼고 "자동 0점"으로 적는다 — merge_grades.py가 0점·'무응답'을 직접 넣는다.
  판독문이 빈 글인데 blank 목록에 없는 칸은 "그림 확인"으로 적는다(채점 AI가 crop.py로 보고 정한다).
- dawoni/cases.json(유형 목록)이 있으면 묶음 끝에 '앞선 결정'으로 붙인다(8단계).
+ dawoni/cases.json(애매한 판단의 줄 목록)이 있으면 묶음 끝에 '앞선 판단(참고)'으로 붙인다(9단계).
  --only-needed: 이미 채점된 칸(cells[칸 id].score가 있고 rescore가 아닌 것)은 뺀다(이어 하기·고친 칸만 다시).
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from state_lib import dawoni_dir, load_exam, load_students, read_json  # noqa: E402
+from state_lib import dawoni_dir, is_narrative, load_exam, load_students, read_json  # noqa: E402
 
 UNREADABLE = "[판독불가]"
 
@@ -88,16 +88,22 @@ def fmt_cell(cid, c, pts, band=None):
 
 
 def cases_text(work, cell_ids):
+    """앞선 판단(9단계, 참고용) — 첫 반에서 (칸, 기준)마다 애매한 답을 어느 쪽으로 판단했나와 학생 표현 예. 같은 기준을 같은 눈으로 보라는 뜻이고, 따르도록 강제하지 않는다."""
     p = dawoni_dir(work) / "cases.json"
     if not p.exists():
         return []
     out = []
-    for c in read_json(p).get("cases", []):
-        if c.get("cell") in cell_ids:
-            out.append(f"- 칸 {c['cell']} · 「{c['type']}」 → {c['score']}점 (지금까지 {c.get('count', 0)}칸{', 강사가 정함' if c.get('teacher') else ''})")
+    for l in read_json(p).get("lines", []):
+        if l.get("cell") in cell_ids and l.get("shown"):
+            parts = []
+            for r in l["rows"]:
+                ex = " / ".join(f"“{x}”" for x in r["examples"][:2])
+                parts.append(f"{'인정' if r['side'] == '인정' else '인정 안 함'} {r['count']}명" + (f"({ex})" if ex else ""))
+            out.append(f"- 칸 {l['cell']} · 기준 {l['crit']}: 첫 반에서 " + " · ".join(parts))
     if not out:
         return []
-    return ["## 앞선 결정 — 같은 유형의 답은 같은 점수를 준다", "", *out, "", "유형 말은 이 목록에서 먼저 고른다(글자 그대로). 맞는 것이 없을 때만 새 유형 — grade.md 2절의 틀 `<못 얻으면 이유> (봐줌|일부|반대|다른 설명)`로, 후하게.", ""]
+    return ["## 앞선 판단 (참고) — 같은 기준은 같은 눈으로", "", *out, "",
+            "위는 앞서 채점에서 애매하게 본 답과 판단이다. 비슷하게 부족한 답은 비슷하게 판단하되, 이 답의 실제 내용과 기준으로 네가 정한다.", ""]
 
 
 def build(work, cls, cells=None, students=None, only_needed=False):
@@ -121,6 +127,8 @@ def build(work, cls, cells=None, students=None, only_needed=False):
         if rc is None:
             raise SystemExit(f"rubric.json에 칸 {cid}가 없습니다")
         lines += fmt_cell(cid, rc, c["points"], c.get("band"))
+        if is_narrative(rc):
+            lines.append("요소 판단: 이 칸은 항목에 `elements`를 쓴다 — 기준마다 `{\"id\": 기준 id, \"judge\": 충족|애매-인정|애매-불인정|없음, \"phrase\": 애매할 때 판단을 가른 학생 표현(판독문에서 그대로 20자 안팎)}`. 점수는 이 판단과 맞아야 한다(grade.md 2절).")
         if rc.get("count_by_sign"):
             lines.append("기호 개수: 이 칸은 스크립트가 기호를 하나씩 세어 점수를 정한다 — 너는 개수를 세지 말고 읽은 기호가 흐린 곳만 `review`로 표시한다(점수는 대략 써라, 스크립트가 덮어쓴다).")
         for q in asked:

@@ -123,3 +123,41 @@ def display_names(work):
                     names[c["band"]] = d
     return names
 
+
+
+# ── 9단계: 기준 요소별 판단 ─────────────────────────────────────────────
+JUDGES = ("충족", "애매-인정", "애매-불인정", "없음")
+AMBIGUOUS = ("애매-인정", "애매-불인정")
+
+
+def is_narrative(rc):
+    """서술 칸인가 — 채점이 기준 요소별 판단(elements)을 적는 칸. 부분점수 없음·기호 세기 칸은 아니다.
+    기준이 둘 이상이거나, 인정 표현이 둘 이상인 기준이 있거나, 기준 글이 20자 이상이면 서술 칸."""
+    if rc.get("no_partial") or rc.get("count_by_sign"):
+        return False
+    crit = rc.get("criteria") or []
+    return len(crit) >= 2 or any(len(k.get("accept") or []) >= 2 or len(str(k.get("desc") or "")) >= 20 for k in crit)
+
+
+def element_points(k, e):
+    """기준 k에 대한 요소 판단 e → (그 기준에서 받은 점수, 판단을 반대로 하면 받을 점수). 모르면 None.
+    단계(levels)가 있는 기준은 채점이 `points`·`other`를 적어야 안다. 단계 없는 기준은 판단으로 정해진다."""
+    pts, other = num(e.get("points")), num(e.get("other"))
+    if pts is None:
+        if k.get("levels"):
+            return None, None
+        if e.get("judge") in ("충족", "애매-인정"):
+            pts = k["points"]
+        else:
+            pts = 0
+    if other is None and not k.get("levels"):
+        if e.get("judge") == "애매-인정":
+            other = 0
+        elif e.get("judge") == "애매-불인정":
+            other = k["points"]
+    return pts, other
+
+
+def crit_word(k):
+    """기준의 짧은 말(강사에게 보이는 말) — 못 얻으면 이유, 없으면 기준 글 앞부분."""
+    return (k.get("lost_reason") or str(k.get("desc") or k.get("id") or ""))[:24].strip()
